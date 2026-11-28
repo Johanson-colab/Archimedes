@@ -1,4 +1,4 @@
-import { citationKeyIdentity, exportBibliography, matchBibliographyPaper, parseBibliography, type BibliographyPaper } from "./bibliography";
+import { authorIdentity, citationKeyIdentity, exportBibliography, matchBibliographyPaper, parseBibliography, type BibliographyPaper } from "./bibliography";
 
 export function manuscriptBibliographyPaths(content: string, mainPath: string) {
   const base = mainPath.split("/").slice(0, -1).join("/");
@@ -14,7 +14,14 @@ export function manuscriptBibliographyPaths(content: string, mainPath: string) {
 }
 
 function sameReference(paper: AcademicSearchResult, existing: AcademicSearchResult) {
-  return Boolean(matchBibliographyPaper(paper, [existing]));
+  const candidates = [existing];
+  if (matchBibliographyPaper(paper, candidates, { strongOnly: true })) return true;
+  if (paper.year && existing.year && paper.year !== existing.year) return false;
+  const names = (value: AcademicSearchResult) => authorIdentity(value.authors);
+  // Compare authors only when both sides record them; an entry generated from a
+  // paper without authors must still be recognized on a retry.
+  if (names(paper) && names(existing)) return names(paper) === names(existing) && Boolean(matchBibliographyPaper(paper, candidates));
+  return Boolean(matchBibliographyPaper(paper, candidates));
 }
 
 function missingFile(reason: unknown) {
