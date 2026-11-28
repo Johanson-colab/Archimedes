@@ -69,9 +69,9 @@ const providers: Array<{
 export function formatModelConnectionError(error: unknown, t: ReturnType<typeof useUISettings>["t"]) {
   const message = error instanceof Error ? error.message : String(error);
   const detail = message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?|^Error:\s*/, "");
-  const missingSession = /^Connection failed \((\d+)\): MissingSessionID$/.exec(detail);
+  const missingSession = /^(?:Connection failed|Model request failed) \((\d+)\): MissingSessionID$/.exec(detail);
   if (missingSession) return t("Connection failed ({status}). In Settings → Models, select OpenCode Go or set Session header to x-opencode-session and Strategy to Thread.", { status: missingSession[1] });
-  const failedStatus = /^Connection failed \((\d+)\)/.exec(detail);
+  const failedStatus = /^(?:Connection failed|Model request failed) \((\d+)\)/.exec(detail);
   return failedStatus ? t("Connection failed ({status}). Check the provider, model, and API key.", { status: failedStatus[1] }) : t(detail);
 }
 
@@ -125,7 +125,8 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>();
   const [savedConfig, setSavedConfig] = useState<PublicModelConfig | null>(null);
   const savedConnection = !advancedProfiles || selectedProfileId === undefined ? savedConfig : profiles.find((profile) => profile.id === selectedProfileId);
-  const sameConnection = savedConnection?.provider === provider && savedConnection.baseUrl === baseUrl.trim().replace(/\/+$/, "");
+  const normalizeConnectionUrl = (value: unknown) => String(value || "").trim().replace(/\/+$/, "");
+  const sameConnection = savedConnection?.provider === provider && normalizeConnectionUrl(savedConnection.baseUrl) === normalizeConnectionUrl(baseUrl);
   const hasApiKey = Boolean(sameConnection && savedConnection?.hasApiKey);
   const hasCustomHeaders = Boolean(sameConnection && savedConnection?.hasCustomHeaders);
   const hasFixedSessionValue = Boolean(sameConnection && savedConnection?.sessionHeader?.hasValue &&
@@ -435,7 +436,7 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
       <div className="model-settings-content">
       {!proactiveRole && <Tabs value={settingsPage} onChange={(page) => { setModelMenuOpen(false); setSettingsPage(page); }} label={t("Model connection type")} className="model-connection-tabs">
         <Tab value="api" id={`${panelId}-api-tab`} controls={`${panelId}-api`} icon={<Key size={16} />}>{t("API models")}</Tab>
-        <Tab value="agents" id={`${panelId}-agents-tab`} controls={`${panelId}-agents`} icon={<Workflow size={16} />} badge={activeBackend && activeBackend !== "api" ? ({ codex: "Codex", claude: "Claude Code", opencode: "OpenCode" }[activeBackend]) : undefined}>{t("Harnesses")}</Tab>
+        <Tab value="agents" id={`${panelId}-agents-tab`} controls={`${panelId}-agents`} icon={<Workflow size={16} />} badge={activeBackend && activeBackend !== "api" ? ({ codex: "Codex", claude: "Claude Code", opencode: "OpenCode", antigravity: "Antigravity" }[activeBackend]) : undefined}>{t("Harnesses")}</Tab>
       </Tabs>}
       <div className="model-settings-panel" onChangeCapture={() => setFeedback({ kind: "idle", text: "" })} id={`${panelId}-api`} role={proactiveRole ? undefined : "tabpanel"} aria-labelledby={proactiveRole ? undefined : `${panelId}-api-tab`} hidden={!proactiveRole && settingsPage !== "api"}>
       {!proactiveRole && <p className="model-connection-description">{t("Connect model providers with an API key. Archimedes manages the tools and research workflow.")}</p>}

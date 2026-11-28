@@ -47,8 +47,8 @@ async function readStream(response, onTextDelta) {
       if (done || terminal) break;
     }
   } catch (error) {
-    if (error.name === "AbortError") {
-      error.partialResponse = text;
+    if (error?.name === "AbortError") {
+      if (error instanceof Error) error.partialResponse = text;
       throw error;
     }
     if (error instanceof ModelIncompleteError) throw error;

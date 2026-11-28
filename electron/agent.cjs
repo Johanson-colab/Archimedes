@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const defaultStore = require("./store.cjs");
-const { getActiveModelConfig } = require("./model-config.cjs");
+const { getActiveModelConfig, getAgentModelConfig } = require("./model-config.cjs");
 const { searchAcademicPapers } = require("./literature.cjs");
 const { searchWeb } = require("./web-search.cjs");
 const { prepareConversation } = require("./agent/context.cjs");
@@ -17,7 +17,7 @@ const { extractPdfText, extractPdfTextData, findPdfTextData, renderPdfPageData }
 const { fetchPublicPdf, findPublicPage, isPrivateAddress, openPublicPage } = require("./agent/remote-content.cjs");
 const { evidenceForTool } = require("./agent/evidence.cjs");
 const { openAiReasoningOptions, reasoningPolicy } = require("./agent/reasoning.cjs");
-const { contextCharacterLimit, estimateTokenCharacters, normalizeContextLength, normalizeReasoningEffort: normalizeModelReasoningEffort, outputTokenLimit } = require("./agent/model-capabilities.cjs");
+const { contextCharacterLimit, estimateTokenCharacters, getModelCapabilities, normalizeContextLength, normalizeReasoningEffort: normalizeModelReasoningEffort, outputTokenLimit } = require("./agent/model-capabilities.cjs");
 const { snapshotWorkspace, compareWorkspaceSnapshots, workspacePath: existingWorkspacePath } = require("./workspace-files.cjs");
 const { artifactKind } = require("./artifacts.cjs");
 const { runNative } = require("./agent/external-backend.cjs");
@@ -30,6 +30,7 @@ const { buildModelRequestOptions, formatModelRequestError, modelProviderErrorDet
 const { readModelResponseJson } = require("./model-response-json.cjs");
 const { boundActiveContext, CONTEXT_BUDGET_FAILURE } = require("./agent/active-context.cjs");
 const { discoverSkills, readSkillResource } = require("./agent/api-skills.cjs");
+const creatorCapabilities = require("./agent/creator-capabilities.cjs");
 const { prepareResearchSkill } = require("./agent/research-skills.cjs");
 const graphAutoBuild = require("./research-graph/auto-build.cjs");
 const researchGraph = require("./research-graph/service.cjs");
@@ -521,7 +522,7 @@ tools.push(
 
 function createToolRegistry() {
   const registry = new ToolRegistry();
-  for (const definition of tools) registry.register({ definition, source: "builtin", execute: (context, args) => executeBuiltInTool(context, args) });
+  for (const definition of [...tools, ...creatorCapabilities.toolDefinitions]) registry.register({ definition, source: "builtin", execute: (context, args) => executeBuiltInTool(context, args) });
   return registry;
 }
 const defaultToolRegistry = createToolRegistry();
@@ -779,9 +780,11 @@ async function waitForExperimentRun(runId, timeoutSeconds = 20) {
   return { ...run, log_tail: log.text };
 }
 
-async function executeBuiltInTool({ root, taskId, threadId, turnId, call, emit, contextItems, foundPapers, pdfCache, signal, capabilities = DEFAULT_CAPABILITIES, browser, config, recordEvent = () => {}, registry = defaultToolRegistry, researchRun, reasoningEffort, isRequestActive = () => true, dataStore = defaultStore.currentStore() }, args) {
+async function executeBuiltInTool({ root, taskId, threadId, turnId, call, emit, contextItems, foundPapers, pdfCache, signal, capabilities = DEFAULT_CAPABILITIES, browser, config, recordEvent = () => {}, registry = defaultToolRegistry, researchRun, reasoningEffort, mode = "standard", isRequestActive = () => true, dataStore = defaultStore.currentStore() }, args) {
   const store = dataStore;
   const name = call.function.name;
+
+  if (creatorCapabilities.TOOL_NAMES.has(name)) return { content: JSON.stringify(creatorCapabilities.invokeCreatorTool(name, args, mode)) };
 
   if (name === "list_skills") return { content: JSON.stringify({ skills: discoverSkills(root) }) };
   if (name === "read_skill_resource") return { content: JSON.stringify(readSkillResource(root, args.skill_id, args.path)) };
@@ -1562,6 +1565,7 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
   const recordEvent = (event) => {
     if (!transient) store.appendResearchEvent({ threadId: thread.id, turnId: turn.id, ...event });
   };
+  if (config?.modelId) recordEvent({ type: "model_profile_used", payload: { profileId: config.modelId } });
   const finish = (response, status) => {
     if (externalBackend) {
       for (const action of actions) {
@@ -1727,10 +1731,12 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
     let academicSearches = 0;
     let webSearches = 0;
     const availableToolDefinitions = () => toolRegistry.definitions().filter((tool) =>
+        (!creatorCapabilities.TOOL_NAMES.has(tool.function.name) || mode === "create") &&
         !(tool.function.name === "search_academic_papers" && academicSearches >= policy.maxAcademicSearches) &&
         !(tool.function.name === "web_search" && webSearches >= policy.maxWebSearches) &&
         (["research", "experiment-setup"].includes(mode) || !["create_experiment", "prepare_experiment_workspace", "run_experiment"].includes(tool.function.name)));
-    const initialRequest = { availableTools: availableToolDefinitions(), reasoningEffort: resolvedReasoningEffort };
+    const toolCapable = getModelCapabilities(config).supportsTools;
+    const initialRequest = { availableTools: toolCapable ? availableToolDefinitions() : [], reasoningEffort: resolvedReasoningEffort };
     const context = prepareConversation({
       // Internal review workers are intentionally not persisted, but their
       // active turn still has to be present for the normal context builder.
@@ -1766,7 +1772,8 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
     for (let round = 0; round < maxToolRounds; round += 1) {
       const completionOptions = {
         signal: controller.signal,
-        availableTools: round === 0 ? initialRequest.availableTools : availableToolDefinitions(),
+        allowTools: toolCapable,
+        availableTools: toolCapable ? (round === 0 ? initialRequest.availableTools : availableToolDefinitions()) : [],
         reasoningEffort: resolvedReasoningEffort,
         sessionId: thread.id,
         onTextDelta: (delta) => emitTurn({ type: "assistant_delta", title: "Writing response", detail: "Streaming model output", delta }),
@@ -1789,7 +1796,7 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
 
       for (const call of message.tool_calls) {
         try {
-          const result = await executeTool({ root: workspace, taskId: task.id, threadId: thread.id, turnId: turn.id, call, emit: emitTurn, contextItems, foundPapers, pdfCache, signal: controller.signal, capabilities: turnCapabilities, browser, config, recordEvent, registry: toolRegistry, researchRun, dataStore, reasoningEffort: resolvedReasoningEffort, preflight: (name, args) => {
+          const result = await executeTool({ root: workspace, taskId: task.id, threadId: thread.id, turnId: turn.id, call, emit: emitTurn, contextItems, foundPapers, pdfCache, signal: controller.signal, capabilities: turnCapabilities, browser, config, recordEvent, registry: toolRegistry, researchRun, dataStore, mode, reasoningEffort: resolvedReasoningEffort, preflight: (name, args) => {
             if (name === "search_academic_papers") {
               if (academicSearches >= policy.maxAcademicSearches) throw new Error("The academic search budget is exhausted. Synthesize the findings already collected.");
               academicSearches += 1;
@@ -1889,7 +1896,14 @@ async function retryGraphExtraction({ threadId, turnId, dataWorkspace, backendCo
   const latest = (thread.events || []).filter((event) => event.turn_id === turnId && ["graph_failed", "graph_checked", "graph_applied"].includes(event.type)).at(-1);
   if (latest?.type !== "graph_failed") throw new Error("This graph extraction no longer needs a retry.");
   const backend = thread.harness || "api";
-  const config = backend === "api" ? getActiveModelConfig() : { ...backendConfig, ...backendConfig?.profiles?.[backend], backend };
+  const profileEvent = (thread.events || []).filter((event) => event.turn_id === turnId && event.type === "model_profile_used").at(-1);
+  const profileId = profileEvent?.payload?.profileId;
+  let config;
+  if (backend !== "api") config = { ...backendConfig, ...backendConfig?.profiles?.[backend], backend };
+  else if (typeof profileId === "string" && profileId) {
+    try { config = getAgentModelConfig(profileId); }
+    catch (error) { throw new Error(`The model profile saved for this turn is unavailable: ${error.message}`); }
+  } else config = getActiveModelConfig();
   const workspace = thread.workspace_path || store.getResearchProject(thread.project_id)?.workspace_path || dataWorkspace;
   const result = await graphAutoBuild.maybeAutoBuild({
     projectId: thread.project_id, threadId, turnId, mode: turn.mode, origin: "research", backend, config, workspace,

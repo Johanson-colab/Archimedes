@@ -3,6 +3,7 @@ import { Brain, ChevronDown, LoaderCircle } from "lucide-react";
 import openaiLogo from "@lobehub/icons-static-svg/icons/openai.svg";
 import claudeLogo from "@lobehub/icons-static-svg/icons/claude-color.svg";
 import opencodeLogo from "@lobehub/icons-static-svg/icons/opencode.svg";
+import antigravityLogo from "@lobehub/icons-static-svg/icons/antigravity-color.svg";
 import ArchimedesMark from "./brand/ArchimedesMark";
 import { MenuDivider, MenuItem, MenuSurface } from "./Menu";
 import { useUISettings } from "./i18n";
@@ -26,9 +27,9 @@ export default function HarnessPicker({ backend, bound, busy, onlyCurrent = fals
   const [error, setError] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (busy) setOpen(false); }, [busy]);
-  const label = { codex: "Codex", claude: "Claude Code", opencode: "OpenCode", api: "Archimedes" }[backend];
+  const label = { codex: "Codex", claude: "Claude Code", opencode: "OpenCode", antigravity: "Antigravity", api: "Archimedes" }[backend];
   const accessibleLabel = `${t("Agent")}: ${label}`;
-  const brand = (id: string) => id === "api" ? <ArchimedesMark size={16} variant="small" /> : <img className={`provider-brand-logo${id === "claude" ? "" : " provider-brand-mono"}`} src={id === "codex" ? openaiLogo : id === "claude" ? claudeLogo : opencodeLogo} alt="" />;
+  const brand = (id: string) => id === "api" ? <ArchimedesMark size={16} variant="small" /> : <img className={`provider-brand-logo${id === "claude" || id === "antigravity" ? "" : " provider-brand-mono"}`} src={id === "codex" ? openaiLogo : id === "claude" ? claudeLogo : id === "antigravity" ? antigravityLogo : opencodeLogo} alt="" />;
   async function choose(next: AgentBackendConfig["backend"]) {
     if (saving || busy) return;
     setSaving(true); setError("");
@@ -44,6 +45,7 @@ export default function HarnessPicker({ backend, bound, busy, onlyCurrent = fals
       {onlyCurrent ? <p className="harness-picker-notice">{t("Side conversations use Archimedes. Native agents need the main chat.")}</p> : bound && <p className="harness-picker-notice">{t("Start a new chat to use this agent")}</p>}
       <MenuItem checked={backend === "codex"} title={bound && backend !== "codex" ? t("Start a new chat to use this agent") : undefined} disabled={saving || (onlyCurrent && backend !== "codex")} onClick={() => void choose("codex")}>Codex</MenuItem>
       <MenuItem checked={backend === "claude"} title={bound && backend !== "claude" ? t("Start a new chat to use this agent") : undefined} disabled={saving || (onlyCurrent && backend !== "claude")} onClick={() => void choose("claude")}>Claude Code</MenuItem>
+      <MenuItem checked={backend === "antigravity"} title={bound && backend !== "antigravity" ? t("Start a new chat to use this agent") : undefined} disabled={saving || (onlyCurrent && backend !== "antigravity")} onClick={() => void choose("antigravity")}>Antigravity</MenuItem>
       <MenuItem checked={backend === "opencode"} title={bound && backend !== "opencode" ? t("Start a new chat to use this agent") : undefined} disabled={saving || (onlyCurrent && backend !== "opencode")} onClick={() => void choose("opencode")}>OpenCode</MenuItem>
       <MenuItem checked={backend === "api"} title={bound && backend !== "api" ? t("Start a new chat to use this agent") : undefined} disabled={saving || (onlyCurrent && backend !== "api")} onClick={() => void choose("api")}>Archimedes</MenuItem>
       {error && <p className="harness-picker-error" role="alert">{error}</p>}
@@ -121,7 +123,7 @@ export function ComposerModelPicker({ bridge, native, workspace, defaultModel, p
       {native && bound && <p className="harness-picker-notice">{t("Changing model starts a new native session with this chat’s recent context.")}</p>}
       <MenuItem checked={value === undefined} onClick={() => choose(undefined)}>{native ? t("Use agent setting: {model}", { model: defaultLabel }) : t("Use Agent model: {model}", { model: defaultLabel })}</MenuItem>
       {native?.model && <MenuItem checked={value === ""} onClick={() => choose("")}>{automatic}</MenuItem>}
-      {native && catalog.length > 80 && <input className="composer-model-search" aria-label={t("Search agent models")} placeholder={t("Search agent models")} value={search} onChange={event => setSearch(event.target.value)} />}
+      {native && catalog.length > 80 && <input className="composer-model-search" aria-label={t("Search agent models")} placeholder={t("Search agent models")} value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => event.stopPropagation()} />}
       {native ? models.map(model => <MenuItem key={model.id} checked={value === model.id} onClick={() => choose(model.id)}>{model.id}</MenuItem>)
         : profiles.map(profile => <MenuItem key={profile.id} checked={profile.id === value} onClick={() => choose(profile.id)}>{profile.label === profile.model ? profile.model : `${profile.label} · ${profile.model}`}</MenuItem>)}
       {canLoadNative && <MenuItem disabled={loading} icon={loading ? <LoaderCircle size={14} className="spin" /> : undefined} onClick={() => void loadNativeModels()}>{t("Load agent models")}</MenuItem>}
