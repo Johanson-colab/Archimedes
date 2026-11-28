@@ -1,3 +1,4 @@
+const { getSharedEnvironment } = require("../environment-vault.cjs");
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -5,6 +6,7 @@ const { randomUUID } = require('node:crypto');
 const codex = require('./codex-backend.cjs');
 const { closeAllCodexClients } = require('./codex-client.cjs');
 const { NativeProcess, closeAllExternalClients } = require('./native-process.cjs');
+const { NativeSessionBusyError } = require('./native-session-busy.cjs');
 const { claudeLaunch, initializeClaude, claudePrompt, handleClaude } = require('./claude-backend.cjs');
 const { opencodeLaunch, initializeOpenCode, openCodeModels, configureOpenCode, openCodePrompt, handleOpenCode } = require('./opencode-backend.cjs');
 const { prepareResearchSkill, skillReadActivity } = require('./research-skills.cjs');
@@ -14,10 +16,17 @@ function canResumeExternal(binding, { backend, workspace, model, previousTurnId 
   return Boolean(binding?.backend === backend && binding.native_thread_id && binding.last_turn_id && binding.workspace === workspace && binding.model === (model || '') && binding.last_turn_id === previousTurnId);
 }
 function assertPolicy(config) {
-  if (!['claude', 'opencode'].includes(config.backend)) throw new Error('Unsupported native backend.');
+  if (!['claude', 'opencode', 'antigravity'].includes(config.backend)) throw new Error('Unsupported native backend.');
   const mode = config.permissionMode || 'ask';
-  const allowed = config.backend === 'claude' ? ['ask', 'accept-edits', 'plan', 'auto', 'full-access'] : ['ask'];
+  const allowed = config.backend === 'claude' ? ['ask', 'accept-edits', 'plan', 'auto', 'full-access'] : config.backend === 'antigravity' ? ['ask', 'accept-edits', 'plan', 'auto'] : ['ask'];
   if (!allowed.includes(mode)) throw new Error(`${config.backend} does not support the requested permission mode. Use native approvals; this adapter does not provide a filesystem sandbox.`);
+}
+async function configureAntigravityPermissions(client, config, created, sessionId) {
+  const value = config.permissionMode === 'ask' || !config.permissionMode ? 'default' : config.permissionMode;
+  const option = created.configOptions?.find(option => option.id === 'mode');
+  if (!option?.options?.some(item => item.value === value)) throw new Error('Antigravity did not advertise the selected permission mode.');
+  const changed = await client.request('session/set_config_option', { sessionId, configId: 'mode', value });
+  if (!changed?.configOptions?.some(option => option.id === 'mode' && option.currentValue === value)) throw new Error('Antigravity did not confirm the selected permission mode.');
 }
 function boundedText(value, max) {
   if (typeof value === 'string') return value.slice(-max);
@@ -27,25 +36,29 @@ function boundedText(value, max) {
   return '';
 }
 async function runExternal(options) {
-  const { config, workspace, thread, turn, contextItems = [], researchSkill, mineruToken, bindings, emit = () => {}, recordEvent = () => {}, approve = async () => false, signal = new AbortController().signal, Client = NativeProcess, timeoutMs = 30 * 60_000 } = options;
+  const { config, workspace, thread, turn, contextItems = [], researchSkill, mineruToken, experimentBridgeInstructions = "", bindings, emit = () => {}, recordEvent = () => {}, approve = async () => false, signal = new AbortController().signal, Client = NativeProcess, timeoutMs = 30 * 60_000, disableSharedEnvironment = false, runtimeId = thread.id } = options;
   assertPolicy(config);
-  const backend = config.backend, title = backend === 'claude' ? 'Claude Code' : 'OpenCode';
+  const backend = config.backend, title = backend === 'claude' ? 'Claude Code' : backend === 'antigravity' ? 'Antigravity' : 'OpenCode';
   const root = fs.realpathSync(workspace);
   const attachments = codex.nativeContext(contextItems);
   if (contextItems.filter(item => item.type === 'image').length > 4) throw new Error('Native turns support at most four image attachments. No request was sent.');
   const previousTurnId = (thread.turns || []).filter(t => t.id !== turn.id).at(-1)?.id || null;
   const binding = bindings.get();
   const resume = canResumeExternal(binding, { backend, workspace: root, model: config.model, previousTurnId });
-  if (thread.id && active.has(thread.id)) throw new Error('This chat already has an active native turn.');
+  if (runtimeId && active.has(runtimeId)) throw new Error('This chat already has an active native turn.');
+  if (resume && Array.from(active.values()).some(run => run.backend === backend && run.bindingId === binding.native_thread_id)) {
+    throw new NativeSessionBusyError(backend);
+  }
   if (signal.aborted) throw new Error(`${title} turn interrupted before skill setup.`);
   const skill = prepareResearchSkill({ workspace: root, backend, thread, requested: researchSkill, emit, recordEvent });
   // ACP has no developer-instructions field. Native skill discovery is paired
   // with an explicit per-turn workflow request; no user config is overwritten.
-  const prompt = (backend === 'opencode' && skill ? `${skill.instructions}\n\nUser request:\n` : '') + codex.userPrompt(thread, turn, resume, attachments);
+  const prompt = (backend !== 'claude' && skill ? `${skill.instructions}\n\nUser request:\n` : '') + codex.userPrompt(thread, turn, resume, attachments, experimentBridgeInstructions);
   const input = backend === 'claude' ? claudePrompt(prompt, contextItems) : openCodePrompt(prompt, contextItems);
   if (Buffer.byteLength(JSON.stringify(input)) > 8 * 1024 * 1024 - 1000) throw new Error('Native attachments exceed the protocol limit. No request was sent.');
-  const launch = backend === 'claude' ? claudeLaunch({ config, root, resume, binding, skill }) : opencodeLaunch({ config, root });
-  const client = new Client({ ...launch, ...(mineruToken ? { env: { MINERU_API_TOKEN: mineruToken } } : {}) });
+  const launch = backend === 'claude' ? claudeLaunch({ config, root, resume, binding, skill }) : backend === 'antigravity' ? { backend, binary: config.binary || 'agy', args: ['acp'], cwd: root } : opencodeLaunch({ config, root });
+  const launchEnv = { ...(disableSharedEnvironment || turn.task_id === "research-graph-extraction" ? {} : getSharedEnvironment()), ...(mineruToken ? { MINERU_API_TOKEN: mineruToken } : {}) };
+  const client = new Client({ ...launch, ...(Object.keys(launchEnv).length ? { env: launchEnv } : {}) });
   let response = '', streamed = false, settled = false, sent = false, resultStatus = 'failed';
   const approvals = new Map(), resolved = new Set(), items = new Map();
   const pendingActivities = new Set(), persistedActivities = new Set();
@@ -111,7 +124,7 @@ async function runExternal(options) {
     finally { approvals.delete(id); resolved.add(id); }
   }
   const session = {
-    backend, client, delivered: false, sessionId: launch.sessionId, append, activity, permission, finish,
+    backend, client, bindingId: resume ? binding.native_thread_id : null, delivered: false, sessionId: launch.sessionId, append, activity, permission, finish,
     hasStream: () => streamed,
     cancelApproval: id => {
       if (resolved.size >= 512 && !resolved.has(id)) throw new Error(`${title} exceeded the native request limit.`);
@@ -121,7 +134,7 @@ async function runExternal(options) {
     usage(value) { const n = v => Number.isFinite(v) && v >= 0 ? v : 0; const usage = { inputTokens: n(value.inputTokens), cachedInputTokens: n(value.cachedInputTokens), outputTokens: n(value.outputTokens), totalTokens: n(value.inputTokens) + n(value.outputTokens), modelContextWindow: null }; emit({ type: 'native_usage', title: `${title} context`, detail: 'Native token usage; context capacity unavailable', usage }); recordEvent({ type: 'native_usage', payload: { usage } }); },
     plan(entries) { const plan = { explanation: '', steps: (entries || []).slice(0, 100).map(e => ({ step: clip(e.content), status: e.status === 'in_progress' ? 'inProgress' : e.status })) }; emit({ type: 'native_plan', title: `${title} plan`, detail: 'Native plan', plan }); recordEvent({ type: 'native_plan', payload: { plan } }); },
   };
-  if (thread.id) active.set(thread.id, session);
+  if (runtimeId) active.set(runtimeId, session);
   const onAbort = () => { resultStatus = 'interrupted'; finish(new Error(`${title} turn interrupted. Check partial changes before continuing. No request was replayed.`)); client.close(); };
   const timer = setTimeout(() => { finish(new Error(`${title} turn timed out. No request was replayed.`)); client.close(); }, timeoutMs);
   signal.addEventListener('abort', onAbort, { once: true });
@@ -139,16 +152,18 @@ async function runExternal(options) {
     if (backend === 'claude') {
       const initialized = await initializeClaude(client, config); session.sessionId = initialized.sessionId;
     } else {
-      const capabilities = await initializeOpenCode(client);
-      if (contextItems.some(item => item.type === 'image') && !capabilities.agentCapabilities?.promptCapabilities?.image) throw new Error('OpenCode does not advertise image capability. No request was sent.');
-      if (resume && !capabilities.agentCapabilities?.loadSession) throw new Error('This OpenCode installation cannot resume native ACP sessions. No request was sent.');
+      const capabilities = await initializeOpenCode(client, title);
+      if (contextItems.some(item => item.type === 'image') && !capabilities.agentCapabilities?.promptCapabilities?.image) throw new Error(`${title} does not advertise image capability. No request was sent.`);
+      if (resume && !capabilities.agentCapabilities?.loadSession) throw new Error(`This ${title} installation cannot resume native ACP sessions. No request was sent.`);
       const created = await client.request(resume ? 'session/load' : 'session/new', { cwd: root, mcpServers: [], ...(resume ? { sessionId: binding.native_thread_id } : {}) });
       session.sessionId = resume ? binding.native_thread_id : created?.sessionId;
-      if (resume && created?.sessionId && created.sessionId !== binding.native_thread_id) throw new Error('OpenCode returned a different native session.');
-      if (!session.sessionId) throw new Error('OpenCode did not provide a native session.');
-      await configureOpenCode(client, config, created, session.sessionId);
+      if (resume && created?.sessionId && created.sessionId !== binding.native_thread_id) throw new Error(`${title} returned a different native session.`);
+      if (!session.sessionId) throw new Error(`${title} did not provide a native session.`);
+      await configureOpenCode(client, config, created, session.sessionId, title);
+      if (backend === 'antigravity') await configureAntigravityPermissions(client, config, created, session.sessionId);
     }
     if (!session.sessionId || settled || signal.aborted) throw new Error(`${title} ended before starting. No request was sent.`);
+    session.bindingId = session.sessionId;
     bindings.save({ backend, native_thread_id: session.sessionId, workspace: root, model: config.model || '', last_turn_id: null });
     emit({ type: 'status', title: `${title} backend`, detail: `${resume ? 'Resuming' : 'Starting'} native harness · native configured permissions and one-time approvals` });
     const reset = { type: 'native_usage', title: `${title} context`, detail: 'Context capacity unavailable', usage: null }; emit(reset); recordEvent({ type: 'native_usage', payload: { usage: null } });
@@ -156,7 +171,7 @@ async function runExternal(options) {
     if (backend === 'claude') client.send(input);
     else {
       const outcome = await client.request('session/prompt', { sessionId: session.sessionId, prompt: input }, timeoutMs);
-      finish(outcome?.stopReason === 'end_turn' ? null : new Error(`OpenCode ended without a completed turn. No request was replayed.`));
+      finish(outcome?.stopReason === 'end_turn' ? null : new Error(`${title} ended without a completed turn. No request was replayed.`));
     }
     await done;
     if (!response.trim()) throw new Error(`${title} completed without a visible text response. Check its recorded activity before continuing.`);
@@ -171,7 +186,7 @@ async function runExternal(options) {
     settled = true; clearTimeout(timer); signal.removeEventListener('abort', onAbort);
     for (const controller of approvals.values()) controller.abort(); approvals.clear();
     try { completeActivities(); } finally {
-      if (thread.id && active.get(thread.id) === session) active.delete(thread.id);
+      if (runtimeId && active.get(runtimeId) === session) active.delete(runtimeId);
       client.close();
     }
   }
@@ -191,13 +206,20 @@ async function compactNative(options) {
 }
 function closeAllNativeClients() { closeAllExternalClients(); closeAllCodexClients(); }
 async function checkNative(config, { Client = NativeProcess } = {}) {
-  if (!['claude', 'opencode'].includes(config.backend)) throw new Error('Choose a supported native backend.');
+  if (!['claude', 'opencode', 'antigravity'].includes(config.backend)) throw new Error('Choose a supported native backend.');
   let client;
   try {
     assertPolicy(config);
-    const launch = config.backend === 'claude' ? claudeLaunch({ config: { ...config, model: '', effort: '' }, root: os.tmpdir(), resume: false }) : opencodeLaunch({ config, root: os.tmpdir() });
+    const launch = config.backend === 'claude' ? claudeLaunch({ config: { ...config, model: '', effort: '' }, root: os.tmpdir(), resume: false }) : config.backend === 'antigravity' ? { backend: 'antigravity', binary: config.binary || 'agy', args: ['acp'], cwd: os.tmpdir() } : opencodeLaunch({ config, root: os.tmpdir() });
     client = new Client(launch); await client.start();
-    const initialized = config.backend === 'claude' ? await initializeClaude(client, {}) : await initializeOpenCode(client);
+    const initialized = config.backend === 'claude' ? await initializeClaude(client, {}) : await initializeOpenCode(client, config.backend === 'antigravity' ? 'Antigravity' : 'OpenCode');
+    if (config.backend === 'antigravity') {
+      const created = await client.request('session/new', { cwd: os.tmpdir(), mcpServers: [] });
+      if (!created?.sessionId) throw new Error('Antigravity did not create a session. Sign in with agy, then retry.');
+      await configureOpenCode(client, config, created, created.sessionId, 'Antigravity');
+      await configureAntigravityPermissions(client, config, created, created.sessionId);
+      return { ready: true, models: openCodeModels(created), message: 'Antigravity ACP is ready. Native permissions and account settings apply; no inference was requested.' };
+    }
     return { ready: true, models: config.backend === 'claude' ? initialized.models : [], message: config.backend === 'claude' ? 'Claude control protocol is ready. Uses native login and configuration; no inference was requested.' : 'OpenCode ACP is ready. Uses native login and configuration. Models and effort are validated when a native session starts; no inference was requested.' };
   } catch (error) { return { ready: false, models: [], message: error.message }; }
   finally { client?.close(); }

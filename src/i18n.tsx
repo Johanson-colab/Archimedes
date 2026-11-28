@@ -1,3 +1,4 @@
+import { researchAppsRuntime as researchAppsRuntimeStrings } from "./i18n/translations/researchAppsRuntime";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { benchmarkRadar as benchmarkRadarStrings } from "./i18n/translations/benchmarkRadar";
 import { app as appStrings } from "./i18n/translations/app";
@@ -30,6 +31,7 @@ import { session as sessionStrings } from "./i18n/translations/session";
 import { sidebarFooter as sidebarFooterStrings } from "./i18n/translations/sidebarFooter";
 import { sessionComments as sessionCommentsStrings } from "./i18n/translations/sessionComments";
 import { sessionSnapshot as sessionSnapshotStrings } from "./i18n/translations/sessionSnapshot";
+import { researchGraph as researchGraphStrings } from "./i18n/translations/researchGraph";
 
 export type Language = "en" | "zh";
 export type TextSize = "smaller" | "small" | "default" | "large" | "larger";
@@ -50,8 +52,10 @@ const FILE_TEXT_SHORTCUTS_STORAGE_KEY = "archimedes-file-text-shortcuts";
 export const TEXT_SIZE_SCALE: Record<TextSize, number> = { smaller: 0.8, small: 0.9, default: 1, large: 1.1, larger: 1.2 };
 
 const translations: Record<string, string> = {
+  ...researchAppsRuntimeStrings,
   ...sessionCommentsStrings,
   ...sessionSnapshotStrings,
+  ...researchGraphStrings,
   ...appStrings,
   ...benchmarkRadarStrings,
   ...libraryStrings,

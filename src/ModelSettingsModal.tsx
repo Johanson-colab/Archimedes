@@ -60,7 +60,7 @@ const providers: Array<{
   { id: "custom", name: "Custom", caption: "Any OpenAI-compatible endpoint", baseUrl: "", models: [] },
 ];
 
-export default function ModelSettingsModal({ bridge, open, onClose, onSaved, embedded = false, role = "agent", executionPreferences }: { bridge: ResearchDeskBridge; open: boolean; onClose: () => void; onSaved: (config: PublicModelConfig) => void; embedded?: boolean; role?: ModelRole; executionPreferences?: ModelExecutionPreferences }) {
+export default function ModelSettingsModal({ bridge, open, onClose, onSaved, embedded = false, role = "agent", executionPreferences, workspace }: { bridge: ResearchDeskBridge; open: boolean; onClose: () => void; onSaved: (config: PublicModelConfig) => void; embedded?: boolean; role?: ModelRole; executionPreferences?: ModelExecutionPreferences; workspace?: string }) {
   const { t } = useUISettings();
   const proactiveRole = role === "proactive";
   const [settingsPage, setSettingsPage] = useState("api");
@@ -248,7 +248,7 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
       <div className="model-settings-content">
       {!proactiveRole && <Tabs value={settingsPage} onChange={(page) => { setModelMenuOpen(false); setSettingsPage(page); }} label={t("Model connection type")} className="model-connection-tabs">
         <Tab value="api" id={`${panelId}-api-tab`} controls={`${panelId}-api`} icon={<Key size={16} />}>{t("API models")}</Tab>
-        <Tab value="agents" id={`${panelId}-agents-tab`} controls={`${panelId}-agents`} icon={<Workflow size={16} />} badge={activeBackend && activeBackend !== "api" ? ({ codex: "Codex", claude: "Claude Code", opencode: "OpenCode" }[activeBackend]) : undefined}>{t("Harnesses")}</Tab>
+        <Tab value="agents" id={`${panelId}-agents-tab`} controls={`${panelId}-agents`} icon={<Workflow size={16} />} badge={activeBackend && activeBackend !== "api" ? ({ codex: "Codex", claude: "Claude Code", opencode: "OpenCode", antigravity: "Antigravity" }[activeBackend]) : undefined}>{t("Harnesses")}</Tab>
       </Tabs>}
       <div className="model-settings-panel" id={`${panelId}-api`} role={proactiveRole ? undefined : "tabpanel"} aria-labelledby={proactiveRole ? undefined : `${panelId}-api-tab`} hidden={!proactiveRole && settingsPage !== "api"}>
       {!proactiveRole && <p className="model-connection-description">{t("Connect model providers with an API key. Archimedes manages the tools and research workflow.")}</p>}
@@ -311,7 +311,7 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
       </footer>
       </div>
       {!proactiveRole && <div className="model-settings-panel model-settings-panel-agents" id={`${panelId}-agents`} role="tabpanel" aria-labelledby={`${panelId}-agents-tab`} hidden={settingsPage !== "agents"}>
-        <AgentBackendSettings bridge={bridge} onBackendChange={setActiveBackend} />
+        <AgentBackendSettings bridge={bridge} onBackendChange={setActiveBackend} workspace={workspace} />
       </div>}
       </div>
     </>;

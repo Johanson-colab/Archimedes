@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, ChevronDown, ChevronRight, Cloud, FilePen, FileText, Folder, FolderOpen, FolderPlus, Library, ListFilter, LoaderCircle, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, Star, Trash, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronRight, Cloud, FilePen, FileText, Folder, FolderOpen, FolderPlus, Library, ListFilter, LoaderCircle, MoreHorizontal, Pencil, Plus, Search, Star, Trash, X } from "lucide-react";
 import { useUISettings } from "./i18n";
 import { useConfirm } from "./ConfirmDialog";
 import { Dialog } from "./Dialog";
@@ -23,6 +23,7 @@ type ReaderProps = {
 };
 type Props = {
   bridge: ResearchDeskBridge;
+  workspace: string;
   projectId?: string | null;
   active: boolean;
   refreshVersion: number;
@@ -34,7 +35,7 @@ type Props = {
   renderImport: (props: { library: ResearchLibrary; open: boolean; onClose: () => void; onImport: (paper: AcademicSearchResult) => Promise<void>; onLocalImported: () => Promise<void> }) => ReactNode;
 };
 
-export default function LibraryWorkspace({ bridge, projectId, active, refreshVersion, onLibraryImported, onOpenProject, renderReader, renderInspector, renderEditor, renderImport }: Props) {
+export default function LibraryWorkspace({ bridge, workspace, projectId, active, refreshVersion, onLibraryImported, onOpenProject, renderReader, renderInspector, renderEditor, renderImport }: Props) {
   const { t } = useUISettings();
   const confirm = useConfirm();
   const [libraries, setLibraries] = useState<ResearchLibrary[]>([]);
@@ -206,7 +207,7 @@ export default function LibraryWorkspace({ bridge, projectId, active, refreshVer
     if (activeDocument === key) setActiveDocument(remaining.length ? libraryDocumentKey(remaining.at(-1)!) : null);
   }
   const updatePaper = useCallback(async (paperId: string, patch: PaperPatch) => {
-    const updated = await bridge.updateLibraryPaper(paperId, patch);
+    const updated = await bridge.updateLibraryPaper(paperId, patch, workspace);
     if (!mounted.current) return;
     const next = { ...catalogRef.current };
     for (const [id, papers] of Object.entries(next)) {
@@ -216,7 +217,7 @@ export default function LibraryWorkspace({ bridge, projectId, active, refreshVer
     }
     catalogRef.current = next;
     setCatalog(next);
-  }, [bridge]);
+  }, [bridge, workspace]);
   async function removePaper(paper: LibraryPaper) {
     const libraryId = paperLibraryId(paper);
     if (!libraryId || !(await confirm({ title: t("Remove paper?"), description: t("This paper will be removed from the selected library."), confirmLabel: t("Remove"), destructive: true }))) return;
@@ -283,7 +284,7 @@ export default function LibraryWorkspace({ bridge, projectId, active, refreshVer
 
   return <section className={`library-workspace${navigationOpen ? "" : " navigation-closed"}`} aria-label={t("Library workspace")}>
     <aside className="library-workspace-tree" aria-label={t("Library folders")}>
-      <header><strong>{t("Library")}</strong><div><button className="icon-button" onClick={() => setEditor("new")} title={t("New folder")} aria-label={t("New folder")}><FolderPlus size={16} /></button><button className="icon-button" onClick={() => setNavigationOpen(false)} title={t("Hide library folders")} aria-label={t("Hide library folders")}><PanelLeftClose size={15} /></button></div></header>
+      <header><strong>{t("Library")}</strong><div><button className="icon-button" onClick={() => setEditor("new")} title={t("New folder")} aria-label={t("New folder")}><FolderPlus size={16} /></button><button className="icon-button" onClick={() => setNavigationOpen(false)} title={t("Hide library folders")} aria-label={t("Hide library folders")}><ArrowLeft size={15} /></button></div></header>
       <label className="library-tree-search"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("Search library")} placeholder={t("Search library…")} /></label>
       <div className="library-tree-scroll">
         <button className={`library-tree-row${!activeDocument && scope === null ? " active" : ""}`} onClick={() => browse(null)}><Library size={16} /><span>{t("Library overview")}</span></button>
@@ -310,7 +311,7 @@ export default function LibraryWorkspace({ bridge, projectId, active, refreshVer
     </aside>
     <div className="library-workspace-content">
       <div className="library-workspace-tabs">
-        {!navigationOpen && <button className="icon-button library-show-folders" onClick={() => setNavigationOpen(true)} aria-label={t("Show library folders")} title={t("Show library folders")}><PanelLeftOpen size={16} /></button>}
+        {!navigationOpen && <button className="icon-button library-show-folders" onClick={() => setNavigationOpen(true)} aria-label={t("Show library folders")} title={t("Show library folders")}><ArrowRight size={16} /></button>}
         <button aria-pressed={!activeDocument} className={`library-document-tab${!activeDocument ? " active" : ""}`} onClick={() => { if (canNavigate()) setActiveDocument(null); }}><Library size={14} /><span>{t("Library")}</span></button>
         <div className="library-document-tabs" role="tablist" aria-label={t("Open documents")}>{documents.map((document) => {
           const key = libraryDocumentKey(document);

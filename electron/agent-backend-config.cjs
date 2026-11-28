@@ -1,13 +1,16 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { CodexClient } = require("./agent/codex-client.cjs");
+const { execFile } = require("node:child_process");
+const { nativeExecutable } = require("./agent/native-process.cjs");
 const { listNativeModels, resolveNativeModel } = require("./agent/codex-models.cjs");
 let configPath;
 
-function initialize(userData) { configPath = path.join(userData, "agent-backend.json"); }
-const nativeIds = ["codex", "claude", "opencode"];
+function initialize(userData) { configPath = path.join(userData, "agent-backend.json"); require('./agent/managed-clis.cjs').initialize(userData); }
+const nativeIds = ["codex", "claude", "opencode", "antigravity"];
 function profile(input = {}, backend = "codex") {
-  const binary = String(input.binary || backend).trim();
+  const defaultBinary = backend === "antigravity" ? "agy" : backend;
+  const binary = String(input.binary || defaultBinary).trim();
   const model = String(input.model || "").trim();
   const effort = String(input.effort || "").trim();
   const permissionMode = input.permissionMode || "ask";
@@ -15,9 +18,9 @@ function profile(input = {}, backend = "codex") {
     ? ["ask", "auto-review", "full-access", "read-only", "workspace-write"]
     : backend === "claude"
       ? ["ask", "accept-edits", "plan", "auto", "full-access"]
-      : ["ask"];
+      : backend === "antigravity" ? ["ask", "accept-edits", "auto", "plan"] : ["ask"];
   if (!permissionModes.includes(permissionMode)) throw new Error("Unsupported native permission mode.");
-  if (binary !== backend && !path.isAbsolute(binary)) throw new Error("Native executable path must be absolute.");
+  if (binary !== defaultBinary && !path.isAbsolute(binary)) throw new Error("Native executable path must be absolute.");
   if (binary.length > 2000 || model.length > 160 || effort.length > 100 || /[\r\n\0]/.test(binary + model + effort)) throw new Error("Invalid native configuration.");
   return { binary, model, effort, permissionMode };
 }
@@ -58,9 +61,31 @@ async function listCodexModelCatalog(input = {}, Client = CodexClient) {
     return { models, effectiveModelId: effectiveModel?.id };
   } finally { client.close(); }
 }
+function parseOpenCodeModels(output) {
+  const ids = new Set();
+  for (const line of String(output || "").split(/\r?\n/)) {
+    const id = line.trim();
+    if (id.length <= 160 && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:/-]+$/.test(id)) ids.add(id);
+    if (ids.size >= 5000) break;
+  }
+  return [...ids].map((id) => ({ id, label: id, efforts: [] }));
+}
+async function listOpenCodeModelCatalog(input = {}, workspace) {
+  const config = normalize({ ...input, backend: "opencode" });
+  const binary = nativeExecutable("opencode", config.binary);
+  const env = { ...process.env };
+  delete env.CODEX_THREAD_ID; delete env.CLAUDECODE; delete env.CLAUDE_CODE_ENTRYPOINT;
+  const output = await new Promise((resolve, reject) => execFile(binary, ["models"], { cwd: workspace, env, timeout: 20_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (error, stdout) => {
+    if (error) reject(new Error("Could not load the OpenCode model catalog. Check the CLI and try again."));
+    else resolve(stdout);
+  }));
+  const models = parseOpenCodeModels(output);
+  if (!models.length) throw new Error("OpenCode did not return any models. Check its configuration and try again.");
+  return { models };
+}
 async function check(input = get(), Client = CodexClient) {
   const config = normalize(input);
-  if (["claude", "opencode"].includes(config.backend)) return require("./agent/external-backend.cjs").checkNative(config);
+  if (["claude", "opencode", "antigravity"].includes(config.backend)) return require("./agent/external-backend.cjs").checkNative(config);
   const client = new Client({ binary: config.binary });
   try {
     await client.start();
@@ -71,4 +96,4 @@ async function check(input = get(), Client = CodexClient) {
     return { ready: true, models, effectiveModelId: effectiveModel?.id, message: "Codex is connected. Model access is verified only when a turn succeeds." };
   } finally { client.close(); }
 }
-module.exports = { initialize, get, save, check, listCodexModelCatalog, normalize };
+module.exports = { initialize, get, save, check, listCodexModelCatalog, listOpenCodeModelCatalog, parseOpenCodeModels, normalize };
