@@ -454,7 +454,7 @@ test("retry extracts only a failed completed turn and records success without du
 
 test("graph extraction retry uses the profile recorded on the original turn", async () => {
   await withWorkspaceAsync(async ({ root, project }) => {
-    modelConfig.initializeModelConfig(root);
+    modelConfig.initializeModelConfig(root, fixtureSafeStorage);
     fs.writeFileSync(path.join(root, "model-config.json"), JSON.stringify({ provider: "custom", baseUrl: "https://example.test/v1", model: "fallback", apiKey: "default-key" }));
     const profile = modelConfig.saveModelProfile({ label: "Retry profile", provider: "custom", baseUrl: "https://profile.test/v1", model: "profile-model", apiKey: "profile-key" });
     const { thread, turn } = threadFor(project.id);
