@@ -26,6 +26,19 @@ type WorkbenchSettingsSnapshot = {
   layout?: WorkbenchLayoutSnapshot;
 };
 interface ResearchDeskBridge {
+    validateResearchApp: (workspace: string, id: string, backend?: string) => Promise<ResearchAppDeliveryStatus>;
+    cancelResearchAppValidation: (workspace: string, id: string) => Promise<{ cancelled: boolean }>;
+    restoreResearchApp: (workspace: string, id: string) => Promise<{ restored: boolean; fingerprint: string; recoveryPath: string }>;
+    listResearchApps: (workspace: string) => Promise<GeneratedResearchApp[]>;
+    setupResearchApp: (workspace: string, id: string) => Promise<{ installed: boolean; packages: string[] }>;
+    runResearchAppAgent: (workspace: string, id: string, input: { backend: string; prompt: string }) => Promise<string>;
+    researchAppStatus: (workspace: string, id: string) => Promise<ResearchAppRuntimeStatus>;
+    startResearchApp: (workspace: string, id: string) => Promise<ResearchAppRuntimeStatus>;
+    stopResearchApp: (workspace: string, id: string) => Promise<ResearchAppRuntimeStatus>;
+    installResearchApp: (workspace: string, id: string) => Promise<GeneratedResearchApp[]>;
+    pinResearchApp: (workspace: string, id: string, pinned: boolean) => Promise<GeneratedResearchApp[]>;
+    removeResearchApp: (workspace: string, id: string) => Promise<GeneratedResearchApp[]>;
+    onResearchAppsChanged?: (callback: (event: { workspace: string }) => void) => () => void;
     platform?: string;
     getInitialWorkspace: () => Promise<string | null>;
     getLocalIdentity: () => Promise<LocalIdentity>;
@@ -111,6 +124,7 @@ interface ResearchDeskBridge {
     createLatexDirectory: (workspace: string, path: string) => Promise<LatexDirectoryResult>;
     importLatexFolder: (workspace: string) => Promise<LatexImportResult>;
     compileLatexDocument: (workspace: string, path: string) => Promise<LatexCompileResult>;
+    readManuscriptSnapshot?: (workspace: string, manifestPath: string) => Promise<import("./manuscript-snapshot").ManuscriptBuildVerification>;
     onLatexCompileProgress?: (callback: (input: { path: string; stage: string; log?: string }) => void) => () => void;
     getResearchTurnImage: (threadId: string, turnId: string, position: number, workspace?: string) => Promise<string | null>;
     getResearchThread: (threadId: string, workspace?: string) => Promise<ResearchThreadDetail>;
@@ -160,7 +174,8 @@ interface ResearchDeskBridge {
   createComment: (input: { workspace?: string; projectId: string; resourceType: ResearchComment["resource_type"]; resourceId: string; body: string; parentId?: string | null; anchor?: Record<string, unknown> }) => Promise<ResearchComment | null>;
   resolveComment: (input: { workspace?: string; id: string; resolved?: boolean }) => Promise<ResearchComment | null>;
   deleteComment: (input: { workspace?: string; id: string }) => Promise<{ deleted: boolean }>;
-  createResearchThreadSnapshot: (threadId: string) => Promise<{ id: string; thread_id: string; project_id: string; sequence: number; created_at: string; manifest: Record<string, unknown> }>;
+  createResearchThreadSnapshot: (threadId: string, turnIds?: string[], includeSources?: boolean) => Promise<{ id: string; thread_id: string; project_id: string; sequence: number; created_at: string; manifest: Record<string, unknown> }>;
+  listResearchThreadSnapshotTurns: (threadId: string) => Promise<Array<{ id: string; user_message: string; created_at: string }>>;
   listResearchThreadSnapshots: (threadId: string) => Promise<Array<{ id: string; thread_id: string; project_id: string; owner_id: string; sequence: number; created_at: string }>>;
   getResearchThreadSnapshot: (snapshotId: string) => Promise<{ id: string; thread_id: string; project_id: string; sequence: number; created_at: string; manifest: Record<string, unknown> } | null>;
     deleteResearchThread: (id: string) => Promise<{ deleted: boolean }>;
@@ -188,6 +203,8 @@ interface ResearchDeskBridge {
     listLibraryPapers: (libraryId: string, query?: string) => Promise<LibraryPaper[]>;
     searchAcademicPapers: (query: string, limit?: number) => Promise<AcademicSearchResult[]>;
     discoverDailyPapers: (input?: DailyDiscoveryOptions) => Promise<DailyDiscoveryResponse>;
+    getCachedDailyPapers?: (input?: DailyDiscoveryOptions) => Promise<DailyDiscoveryResponse | null>;
+    getCachedConferencePapers?: (input: ConferenceSearchOptions) => Promise<ConferenceSearchResponse | null>;
     getDailyFigure?: (arxivId: string, options?: { thumbnail?: boolean }) => Promise<string>;
     listReproductions: () => Promise<Reproduction[]>;
     createReproduction: (input: ReproductionCreateInput) => Promise<Reproduction>;
@@ -233,6 +250,13 @@ interface ResearchDeskBridge {
       steps?: ReproductionStep[];
       step?: ReproductionRunStep;
     }) => void) => () => void;
+    cancelLiteratureSearch: (requestId: string) => Promise<{ cancelled: boolean }>;
+    searchLiterature: (input: { question: string; source: LiteratureSource; citations: boolean; requestId: string; workspace: string; projectId: string }) => Promise<LiteratureSearchRun>;
+    listLiteratureSearchHistory: (scope: { workspace: string; projectId: string }) => Promise<LiteratureSearchRun[]>;
+    saveLiteratureSearchHistory: (input: { workspace: string; projectId: string; record: LiteratureSearchRun }) => Promise<LiteratureSearchRun[]>;
+    onLiteratureSearchProgress: (callback: (data: { requestId: string; stage: string; detail: string }) => void) => () => void;
+    generateLiteratureOutline: (input: { question: string; papers: AcademicSearchResult[] }) => Promise<LiteratureOutlineSection[]>;
+    generateLiteratureReview: (input: { question: string; papers: AcademicSearchResult[]; outline?: LiteratureOutlineSection[] }) => Promise<LiteratureReviewDraft>;
     deepSearchPapers: (input: DeepPaperSearchInput) => Promise<DeepPaperSearchResponse>;
     getBenchmarkRadarData: (options?: { cachedOnly?: boolean; refresh?: boolean }) => Promise<BenchmarkRadarData>;
     searchConferencePapers: (input: ConferenceSearchOptions) => Promise<ConferenceSearchResponse>;
@@ -241,7 +265,7 @@ interface ResearchDeskBridge {
     getPaperBibliography: (paperId: string) => Promise<{ paper_id: string; citekey: string; entryType: string; updated_at: string | null }>;
     setPaperBibliography: (paperId: string, patch: { citekey?: string; entryType?: string }) => Promise<{ paper_id: string; citekey: string; entryType: string; updated_at: string | null }>;
     repairLibraryPaperMetadata: (paperId: string, patch: import("./bibliography").MetadataPatch) => Promise<LibraryPaper>;
-    updateLibraryPaper: (paperId: string, patch: { title?: string; reading_status?: ReadingStatus; starred?: boolean; notes?: string; tags?: string[] }) => Promise<LibraryPaper>;
+    updateLibraryPaper: (paperId: string, patch: { title?: string; reading_status?: ReadingStatus; starred?: boolean; notes?: string; tags?: string[] }, dataRoot?: string) => Promise<LibraryPaper>;
     removeLibraryPaper: (libraryId: string, paperId: string) => Promise<{ removed: boolean }>;
     getLibraryPaperReader: (paperId: string, workspace?: string, projectId?: string | null) => Promise<PaperReaderState>;
     getLibraryPaperChatThread: (paperId: string, workspace?: string, projectId?: string | null) => Promise<ResearchThreadDetail | null>;
@@ -262,15 +286,20 @@ interface ResearchDeskBridge {
     writeClipboardText: (text: string) => Promise<void>;
     readClipboardImage: () => Promise<ContextImage | null>;
     saveTask: (task: { prompt: string; response: string; status?: string }) => Promise<SavedTask>;
-    runAgent: (input: { prompt: string; workspace: string; threadId?: string; projectId?: string; workspaceId?: string; visibility?: "project" | "private"; mode: ResearchMode; researchSkill?: "idea-spark" | "paper-to-slides"; mineruToken?: string; reasoningEffort?: ReasoningEffort; contextLength?: ContextLength; contextItems?: ContextAttachment[]; capabilities?: { write: "ask" | "deny"; command: "ask" | "deny" }; origin?: "research" | "paper"; backend?: AgentBackendConfig["backend"]; title?: string; clientRunId?: string }) => Promise<AgentRunResult>;
+    runAgent: (input: { prompt: string; workspace: string; paperId?: string; threadId?: string; projectId?: string; workspaceId?: string; visibility?: "project" | "private"; mode: ResearchMode; researchSkill?: "idea-spark" | "paper-to-slides"; mineruToken?: string; reasoningEffort?: ReasoningEffort; contextLength?: ContextLength; contextItems?: ContextAttachment[]; capabilities?: { write: "ask" | "deny"; command: "ask" | "deny" }; origin?: "research" | "paper"; backend?: AgentBackendConfig["backend"]; remoteServerId?: string; title?: string; clientRunId?: string }) => Promise<AgentRunResult>;
     getAgentBackendConfig: () => Promise<AgentBackendConfig>;
+    detectHarnessCli: (input: { backend: string; binary?: string }) => Promise<HarnessCliInstallation>;
+    installHarnessCli: (backend: string) => Promise<HarnessCliInstallation>;
+    getHarnessInstallStatus: (backend: string) => Promise<{ phase: string }>;
+    cancelHarnessInstall: (backend: string) => Promise<void>;
+    loginHarnessCli: (input: { backend: string; binary?: string }) => Promise<{ opened: boolean }>;
     saveAgentBackendConfig: (input: AgentBackendConfig) => Promise<AgentBackendConfig>;
     listCodexModelCatalog: (input: AgentBackendConfig) => Promise<{ models: NativeAgentModel[]; effectiveModelId?: string }>;
     listOpenCodeModelCatalog: (input: AgentBackendConfig & { workspace?: string }) => Promise<{ models: NativeAgentModel[] }>;
     checkAgentBackend: (input: AgentBackendConfig) => Promise<{ ready: boolean; models: NativeAgentModel[]; effectiveModelId?: string; message: string }>;
     steerNativeAgent: (threadId: string, text: string, workspace?: string) => Promise<unknown>;
     answerNativeAgentQuestion: (threadId: string, questionId: string, answers: Record<string, string[]>, workspace?: string) => Promise<unknown>;
-    claimApprovals: (threadId: string, claimed: boolean) => Promise<{ claimed: boolean }>;
+    claimApprovals: (threadId: string, claimed: boolean, workspace?: string) => Promise<{ claimed: boolean }>;
     runProactiveReply: (input: { prompt: string; context: Record<string, unknown> }) => Promise<{ text: string; model: string; provider: ModelProviderId }>;
     prepareFigurePlan: (input: { paperText: string; pdfData?: string; figureType: string; requirements: string; language: "en" | "zh"; connection?: FigureForgeConnection }) => Promise<{ plan: string; model: string; provider: string; source: "pdf" | "text" }>;
     analyzeFigureReferences: (input: { references: string[]; plan: string; model?: string; connection?: FigureForgeConnection }) => Promise<{ contract: import("./figureforge/design-contract.mjs").DesignContract; representative: number[]; imageRefs: number[] }>;
@@ -390,6 +419,7 @@ interface ExtensionSource {
   url: string;
   query?: string;
   token?: string;
+  hasToken?: boolean;
   enabled: boolean;
   builtin?: boolean;
   count?: number;
@@ -430,6 +460,40 @@ interface ExtensionMarketplaceItem {
   updateAvailable?: boolean;
 }
 
+interface ResearchAppDeliveryStatus {
+  status: "draft" | "preparing" | "checking" | "repairing" | "ready" | "needs-configuration" | "failed";
+  error: string;
+  attempts: number;
+  verifiedAt: string | null;
+  canRestore: boolean;
+  fingerprint: string;
+  checks: { path: string; status: number; passed: boolean }[];
+}
+interface ResearchAppRuntimeStatus {
+  status: "stopped" | "starting" | "running" | "stopping" | "failed" | "invalid";
+  url: string | null;
+  error: string;
+  logs: string;
+}
+interface GeneratedResearchApp extends ResearchAppRuntimeStatus {
+  id: string;
+  name: string;
+  description?: string;
+  version?: string;
+  category: import("./research-apps").ResearchAppCategory;
+  runtime?: { kind: "static" | "python-http"; entry: string };
+  environment?: string[];
+  agents?: string[];
+  skills?: string[];
+  needsSetup?: boolean;
+  frontend?: { kind: "react-vite" };
+  needsBuild?: boolean;
+  delivery?: ResearchAppDeliveryStatus;
+  workspace: string;
+  directory: string;
+  installed: boolean;
+  pinned: boolean;
+}
 interface SidebarPluginRecord {
   researchCategory?: import("./research-apps").ResearchAppCategory;
   id: string;
@@ -827,12 +891,15 @@ interface LatexImportResult {
 }
 
 interface LatexCompileDiagnostic {
+  messageKey?: string;
+  detail?: string;
   help?: string;
   line: number | null;
   message: string;
 }
 
 interface LatexCompileResult {
+  source_snapshot?: import("./manuscript-snapshot").ManuscriptBuildSnapshot;
   timed_out?: boolean;
   ok: boolean;
   engine: string;
@@ -1174,6 +1241,7 @@ interface ConferenceSearchOptions {
   forceRefresh?: boolean;
 }
 interface ConferenceSearchResponse {
+  abstracts_pending?: boolean;
   papers: DailyPaper[];
   total: number;
   catalog_total: number;
@@ -1762,7 +1830,7 @@ interface ResearchComment {
 interface ResearchThread {
   id: string;
   kind?: "research" | "paper";
-  harness?: "api" | "codex" | "claude" | "opencode" | null;
+  harness?: "api" | "codex" | "claude" | "opencode" | "antigravity" | null;
   project_id: string;
   owner_id?: string | null;
   visibility?: "project" | "private";
@@ -1888,7 +1956,7 @@ interface AgentAction {
   id: string;
   task_id: string;
   kind: "write" | "command";
-  payload: { path?: string; content?: string; command?: string; cwd?: string; managedByAgent?: boolean; editPreview?: { before: string; after: string }; externalAgent?: "codex" | "claude" | "opencode"; change?: WorkspaceFileChange; changes?: WorkspaceFileChange[] };
+  payload: { path?: string; content?: string; command?: string; cwd?: string; managedByAgent?: boolean; remoteOperation?: "ssh_remote_exec" | "ssh_remote_read" | "ssh_remote_edit"; editPreview?: { before: string; after: string }; externalAgent?: "codex" | "claude" | "opencode" | "antigravity"; change?: WorkspaceFileChange; changes?: WorkspaceFileChange[] };
   status: "pending" | "approved" | "rejected";
   created_at: string;
   resolved_at: string | null;
@@ -1900,9 +1968,11 @@ interface AgentBackendProfile {
   effort?: string;
   permissionMode?: "read-only" | "workspace-write" | "ask" | "auto-review" | "full-access" | "accept-edits" | "plan" | "auto";
 }
+
+interface HarnessCliInstallation { installed: boolean; backend: string; binary?: string; version?: string; docsUrl: string; phase: string }
 interface AgentBackendConfig extends AgentBackendProfile {
-  backend: "api" | "codex" | "claude" | "opencode";
-  profiles?: Partial<Record<"codex" | "claude" | "opencode", AgentBackendProfile>>;
+  backend: "api" | "codex" | "claude" | "opencode" | "antigravity";
+  profiles?: Partial<Record<"codex" | "claude" | "opencode" | "antigravity", AgentBackendProfile>>;
 }
 
 interface NativeAgentModel { id: string; label: string; efforts?: string[]; defaultEffort?: string; isDefault?: boolean }
@@ -1912,6 +1982,7 @@ interface NativeAgentPlan { explanation: string; steps: Array<{ step: string; st
 interface NativeAgentQuestion { id: string; questions: Array<{ id: string; header: string; question: string; isSecret?: boolean; options?: Array<{ label: string; description: string }> }> }
 
 interface AgentRunResult {
+  paperChatSaveError?: string;
   threadId: string;
   turnId: string;
   taskId: string;
@@ -1920,6 +1991,19 @@ interface AgentRunResult {
   error?: ModelIncompleteFailure;
   actions: AgentAction[];
   thread: ResearchThreadDetail;
+}
+
+interface WorkspaceSnapshotScanCoverage {
+  entries: number;
+  metadataOnly: number;
+  ignoredDirectories: number;
+  entryLimitReached: boolean;
+  byteBudgetReached: boolean;
+}
+
+interface WorkspaceSnapshotCoverage {
+  before: WorkspaceSnapshotScanCoverage;
+  after: WorkspaceSnapshotScanCoverage;
 }
 
 interface ModelIncompleteFailure { code: "MODEL_RESPONSE_INCOMPLETE"; reason: string; provider: string; finishReason?: string | null }
@@ -1935,6 +2019,7 @@ interface AgentEvent {
   error?: ModelIncompleteFailure;
   action?: AgentAction;
   changeSet?: WorkspaceChangeSet;
+  snapshotCoverage?: WorkspaceSnapshotCoverage;
   toolCall?: { id?: string; name?: string; source: string; status: "running" | "completed" | "failed" | "interrupted"; durationMs: number };
   activity?: NativeAgentActivity;
   usage?: NativeAgentUsage | null;
@@ -2145,3 +2230,9 @@ interface BenchmarkRadarData {
   library: BenchmarkRadarRecord[];
   directions: BenchmarkRadarDirection[];
 }
+
+interface LiteratureReviewDraft { sections: Array<{ title: string; paragraphs: Array<{ text: string; sources: number[]; evidence: Array<{ source: number; quote: string }> }> }>; limitations: string; }
+
+type LiteratureSource = "openalex" | "arxiv" | "semantic-scholar" | "crossref" | "pubmed";
+interface LiteratureOutlineSection { title: string; description: string; sources: number[]; }
+interface LiteratureSearchRun { id: string; question: string; source: LiteratureSource; createdAt: string; history: Array<{ query: string; count: number; round: number; error?: boolean }>; totalCandidates: number; results: Array<{ paper: AcademicSearchResult; score: number | null; reason: string; lanes: string[] }>; edges: Array<{ from: string; to: string }>; warnings: string[]; selected?: number[]; outline?: LiteratureOutlineSection[]; draft?: LiteratureReviewDraft; draftPapers?: AcademicSearchResult[]; }

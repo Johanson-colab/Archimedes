@@ -69,6 +69,27 @@ test("invalid and oversized protocol input fails closed", async () => {
   const other = new CodexClient();
   other.read("x".repeat(8_000_001));
   assert.equal(other.closed, true);
+  assert.equal(other.buffer, "");
+});
+
+test("inbound limits apply to each UTF-8 frame, not a batch of valid messages", () => {
+  const client = new CodexClient();
+  let seen = 0;
+  client.on('message', () => { seen++; });
+  const line = JSON.stringify({ method: 'fixture', params: { text: 'x'.repeat(4_100_000) } }) + '\n';
+  client.read(line + line);
+  assert.equal(client.closed, false);
+  assert.equal(seen, 2);
+  assert.equal(client.bufferBytes, 0);
+  client.read('{"method":"split",');
+  client.read('"params":{}}\n');
+  assert.equal(seen, 3);
+  client.close();
+  const unicode = new CodexClient();
+  unicode.read('中'.repeat(2_700_000));
+  assert.equal(unicode.closed, true);
+  assert.equal(unicode.buffer, '');
+  assert.equal(unicode.bufferBytes, 0);
 });
 
 test("only identical successful local history can resume; forks, undo and dirty delivery cannot", () => {
@@ -143,6 +164,19 @@ test("streaming uses restricted policy, rejects foreign events and persists only
   assert.equal(turn.approvalsReviewer, "user");
   assert.equal(client.closed, true);
   assert.equal(args.events.filter((event) => event.delta).map((event) => event.delta).join(""), "hello");
+});
+
+test("Codex Create receives the capability CLI in its actual native turn", async () => {
+  let client;
+  const args = input(fakeClient("success", (value) => { client = value; }));
+  args.thread.mode = "create";
+  args.turn.mode = "create";
+  assert.equal(await runCodex(args), "hello");
+  const turn = client.requests.find((item) => item.method === "turn/start").params;
+  assert.match(turn.input[0].text, /creator-capabilities-cli.cjs/);
+  assert.match(turn.input[0].text, /zero, one or multiple/);
+  assert.doesNotMatch(turn.input[0].text, /# Paper Lookup/);
+  assert.equal(client.closed, true);
 });
 
 test("native approval is returned once and denied unless explicitly approved", async () => {
