@@ -11,4 +11,13 @@ node --test electron/accepted-workspace-owner.test.cjs electron/paper-deep-readi
 - `before.log`: 37 passed, 3 failed. The failures show that App-only validation did not trigger the quit guard, validation shutdown had no completion barrier, and a stopping Python App was no longer counted as active.
 - `after.log`: 40 passed, 0 failed. The tests cover Chinese quit copy, window restoration after cancellation, awaiting App-only validation, stopping-runtime tracking, and the repaired extracted-handler fixture.
 
-This is a nonvisual lifecycle fix. The parent PR's existing matched screenshots cover the affected Research App stop surface; no new UI layout is introduced here.
+The lifecycle tests themselves are nonvisual, but the change introduces a native confirmation modal. The matched captures below show the same deterministic Electron window, Chinese locale, paper-like theme, 1000 × 680 window content, and crop rectangle. The before stage reproduces the pre-change behavior (no confirmation modal); the after stage invokes the current localized dialog copy. No real research work or credentials are involved. `BrowserWindow.capturePage()` cannot include an OS-native modal, so the script uses macOS `screencapture` and crops both images to the same window region.
+
+```bash
+node scripts/capture-quit-dialog.cjs before
+node scripts/capture-quit-dialog.cjs after
+```
+
+| Native quit surface | Before | After |
+| --- | --- | --- |
+| Chinese confirmation | ![Before quit confirmation](quit-dialog-before.png) | ![After quit confirmation](quit-dialog-after.png) |
