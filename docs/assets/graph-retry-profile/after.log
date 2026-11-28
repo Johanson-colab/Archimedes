@@ -1,0 +1,30 @@
+[research-graph] auto-build skipped: The graph extractor did not return a JSON object.
+✔ applyPatch creates a typed chain and records the source turn (34.25575ms)
+✔ applyPatch enriches an existing node with later plan fields (26.742291ms)
+✔ applyPatch reuses an existing node with the same kind and title (26.019166ms)
+✔ applyPatch rejects invalid parents, invalid edges, cycles and oversized patches (27.74ms)
+✔ parseGraphPatch accepts fenced JSON surrounded by prose (0.527041ms)
+✔ native extraction uses read-only or plan permissions (0.10625ms)
+✔ maybeAutoBuild applies an API patch once and emits a graph update (31.052709ms)
+✔ experiment setup and Research mode record reported results without creating runs (61.10075ms)
+✔ maybeAutoBuild uses a transient native turn without touching the main thread (46.427666ms)
+✔ maybeAutoBuild ignores non-research, greeting and trivial turns (31.147916ms)
+✔ maybeAutoBuild retries one invalid API patch with a smaller request (38.293541ms)
+✔ maybeAutoBuild records a failure event when both API attempts fail (33.712125ms)
+✔ retry extracts only a failed completed turn and records success without duplicating nodes (38.842375ms)
+✔ graph extraction retry uses the profile recorded on the original turn (35.314417ms)
+✔ additional ideas preserve existing alternatives, including a reused idea (31.150917ms)
+✔ an explicit supersede retires an idea even without a full new round (29.742458ms)
+✔ a new question branch does not retire ideas under another question (29.372583ms)
+✔ maybeAutoBuild reports superseded ideas in its graph update (32.172875ms)
+✔ graphs are isolated per session and reject cross-session edges (35.195209ms)
+✔ extraction prompts support experiments in Research without promoting preparation to nodes (0.410083ms)
+✔ a completed API Research turn schedules a background graph build (62.836792ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1263.224584
