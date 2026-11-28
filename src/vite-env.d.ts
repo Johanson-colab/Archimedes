@@ -26,6 +26,9 @@ type WorkbenchSettingsSnapshot = {
   layout?: WorkbenchLayoutSnapshot;
 };
 interface ResearchDeskBridge {
+    validateResearchApp: (workspace: string, id: string, backend?: string) => Promise<ResearchAppDeliveryStatus>;
+    cancelResearchAppValidation: (workspace: string, id: string) => Promise<{ cancelled: boolean }>;
+    restoreResearchApp: (workspace: string, id: string) => Promise<{ restored: boolean; fingerprint: string; recoveryPath: string }>;
     listResearchApps: (workspace: string) => Promise<GeneratedResearchApp[]>;
     setupResearchApp: (workspace: string, id: string) => Promise<{ installed: boolean; packages: string[] }>;
     runResearchAppAgent: (workspace: string, id: string, input: { backend: string; prompt: string }) => Promise<string>;
@@ -128,7 +131,7 @@ interface ResearchDeskBridge {
     createResearchThread: (input: { projectId?: string; workspacePath?: string; workspaceId?: string; mode?: ResearchMode; visibility?: "project" | "private"; title?: string }) => Promise<ResearchThreadDetail>;
     forkResearchThread: (threadId: string, workspace?: string, side?: boolean) => Promise<ResearchThreadDetail>;
     undoResearchTurn: (threadId: string, workspace?: string) => Promise<{ thread: ResearchThreadDetail; prompt: string; backupThreadId: string }>;
-    compactResearchThread: (threadId: string, workspace?: string) => Promise<ResearchThreadDetail>;
+    compactResearchThread: (threadId: string, workspace?: string, modelProfileId?: string, backend?: string) => Promise<ResearchThreadDetail>;
     exportResearchThread: (threadId: string, workspace?: string) => Promise<{ canceled: boolean; path?: string }>;
     getResearchSnapshot: () => Promise<WorkspaceSnapshot>;
     createResearchNode: (input: { projectId: string; threadId?: string | null; kind: ResearchGraphNodeKind; status?: ResearchGraphStatus; title: string; summary?: string; content?: Record<string, unknown>; parents?: ResearchGraphParent[]; author?: string }) => Promise<ResearchGraphNode>;
@@ -462,6 +465,15 @@ interface ExtensionMarketplaceItem {
   updateAvailable?: boolean;
 }
 
+interface ResearchAppDeliveryStatus {
+  status: "draft" | "preparing" | "checking" | "repairing" | "ready" | "needs-configuration" | "failed";
+  error: string;
+  attempts: number;
+  verifiedAt: string | null;
+  canRestore: boolean;
+  fingerprint: string;
+  checks: { path: string; status: number; passed: boolean }[];
+}
 interface ResearchAppRuntimeStatus {
   status: "stopped" | "starting" | "running" | "stopping" | "failed" | "invalid";
   url: string | null;
@@ -479,6 +491,9 @@ interface GeneratedResearchApp extends ResearchAppRuntimeStatus {
   agents?: string[];
   skills?: string[];
   needsSetup?: boolean;
+  frontend?: { kind: "react-vite" };
+  needsBuild?: boolean;
+  delivery?: ResearchAppDeliveryStatus;
   workspace: string;
   directory: string;
   installed: boolean;

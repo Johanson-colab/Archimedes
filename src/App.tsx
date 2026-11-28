@@ -1227,6 +1227,9 @@ const previewBridge = {
   },
   setSidebarLayout: async () => readPreviewSidebarSettings(),
   listResearchApps: async () => [],
+  validateResearchApp: async () => { throw new Error("App validation requires the desktop app."); },
+  cancelResearchAppValidation: async () => ({ cancelled: false }),
+  restoreResearchApp: async () => { throw new Error("App restoration requires the desktop app."); },
   setupResearchApp: async () => { throw new Error("Research App setup requires the desktop app."); },
   runResearchAppAgent: async () => { throw new Error("Research App Agents require the desktop app."); },
   researchAppStatus: async () => ({ status: "stopped", url: null, error: "", logs: "" }),
@@ -2743,7 +2746,7 @@ function App() {
         return { draft: result.prompt, notice: t("Last turn undone. Files are unchanged. A backup is available in archived chats.") };
       }
       if (command === "compact") {
-        const thread = await desktopBridge.compactResearchThread(threadId!, workspace);
+        const thread = await desktopBridge.compactResearchThread(threadId!, workspace, selectedHarness === "api" ? selectedChatModel : undefined, selectedHarness);
         setThreads((current) => current.map((item) => item.id === thread.id ? thread : item));
         if (activeThreadIdRef.current === thread.id) { setTrajectoryEvents(thread.events ?? []); setNativeStream({ threadId: "", events: [] }); }
         return { notice: t(selectedHarness === "codex" ? "Codex context compacted. Original messages are preserved." : "Context compacted. Original messages are preserved.") };

@@ -1,0 +1,59 @@
+✔ fork persists a separate history with remapped events, visibility and compaction boundary (539.334834ms)
+✔ undo persists the shortened thread and a private recoverable backup without touching files (81.662834ms)
+✔ manual compaction replaces only model context and includes future turns exactly once (46.475333ms)
+✔ running turns and empty history cannot be undone or compacted (50.451084ms)
+✔ compaction summarizes all chunks and preserves the previous summary (1.228ms)
+✔ Init loads workspace instructions and rejects an AGENTS.md symlink escaping the project (74.304958ms)
+✔ Markdown export includes full messages and source URLs (0.794458ms)
+✔ main Work native compaction bypasses the API summary and preserves visible history (55.531334ms)
+✖ manual compaction uses the API profile selected in the chat (57.54225ms)
+✖ native compaction clears an effort incompatible with the bound model (77.245666ms)
+✔ native compaction requires editor access before starting or persisting its result (160.709ms)
+✔ IPC exports Markdown or JSON and canceling the dialog writes nothing (78.246417ms)
+✔ a rejected or stale model summary never replaces stored history (82.359833ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 11
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1966.47025
+
+✖ failing tests:
+
+test at electron/thread-commands.test.cjs:144:1
+✖ manual compaction uses the API profile selected in the chat (57.54225ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'chosen-profile'
+  
+      at TestContext.<anonymous> (/Users/fei/Desktop/Archimedes/electron/thread-commands.test.cjs:154:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'chosen-profile',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at electron/thread-commands.test.cjs:158:1
+✖ native compaction clears an effort incompatible with the bound model (77.245666ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  'xhigh' !== ''
+  
+      at TestContext.<anonymous> (/Users/fei/Desktop/Archimedes/electron/thread-commands.test.cjs:173:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'xhigh',
+    expected: '',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -141,6 +141,20 @@ test("main Work native compaction bypasses the API summary and preserves visible
   assert.equal(result.context_summary, "");
 });
 
+test("manual compaction uses the API profile selected in the chat", async (t) => {
+  const { root, thread } = fixture(t);
+  addTurn(thread.id, "Question", "Answer");
+  const handlers = new Map();
+  let profileId, used;
+  registerThreadCommands({ ipcMain: { handle: (name, handler) => handlers.set(name, handler) }, store,
+    agent: { complete: async (config) => { used = config; return { content: "Selected profile summary" }; } },
+    modelConfig: { getActiveModelConfig: () => ({ apiKey: "default-key" }), getAgentModelConfig: (id) => { profileId = id; return { apiKey: "profile-key" }; } },
+    dataWorkspace: () => root });
+  await handlers.get("research-thread:compact")({}, { threadId: thread.id, modelProfileId: "chosen-profile" });
+  assert.equal(profileId, "chosen-profile");
+  assert.equal(used.apiKey, "profile-key");
+});
+
 test("native compaction requires editor access before starting or persisting its result", async (t) => {
   const { root, thread } = fixture(t);
   addTurn(thread.id, "Question", "Answer");

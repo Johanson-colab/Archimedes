@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const defaultStore = require("./store.cjs");
-const { getActiveModelConfig } = require("./model-config.cjs");
+const { getActiveModelConfig, getAgentModelConfig } = require("./model-config.cjs");
 const { searchAcademicPapers } = require("./literature.cjs");
 const { searchWeb } = require("./web-search.cjs");
 const { prepareConversation } = require("./agent/context.cjs");
@@ -1565,6 +1565,7 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
   const recordEvent = (event) => {
     if (!transient) store.appendResearchEvent({ threadId: thread.id, turnId: turn.id, ...event });
   };
+  if (config?.modelId) recordEvent({ type: "model_profile_used", payload: { profileId: config.modelId } });
   const finish = (response, status) => {
     if (externalBackend) {
       for (const action of actions) {
@@ -1895,7 +1896,14 @@ async function retryGraphExtraction({ threadId, turnId, dataWorkspace, backendCo
   const latest = (thread.events || []).filter((event) => event.turn_id === turnId && ["graph_failed", "graph_checked", "graph_applied"].includes(event.type)).at(-1);
   if (latest?.type !== "graph_failed") throw new Error("This graph extraction no longer needs a retry.");
   const backend = thread.harness || "api";
-  const config = backend === "api" ? getActiveModelConfig() : { ...backendConfig, ...backendConfig?.profiles?.[backend], backend };
+  const profileEvent = (thread.events || []).filter((event) => event.turn_id === turnId && event.type === "model_profile_used").at(-1);
+  const profileId = profileEvent?.payload?.profileId;
+  let config;
+  if (backend !== "api") config = { ...backendConfig, ...backendConfig?.profiles?.[backend], backend };
+  else if (typeof profileId === "string" && profileId) {
+    try { config = getAgentModelConfig(profileId); }
+    catch (error) { throw new Error(`The model profile saved for this turn is unavailable: ${error.message}`); }
+  } else config = getActiveModelConfig();
   const workspace = thread.workspace_path || store.getResearchProject(thread.project_id)?.workspace_path || dataWorkspace;
   const result = await graphAutoBuild.maybeAutoBuild({
     projectId: thread.project_id, threadId, turnId, mode: turn.mode, origin: "research", backend, config, workspace,
