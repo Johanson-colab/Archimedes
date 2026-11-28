@@ -7,7 +7,7 @@ transforming...
 ✓ 2579 modules transformed.
 rendering chunks...
 computing gzip size...
-dist/index.html                                                 1.85 kB │ gzip:     0.67 kB
+dist/index.html                                                 1.85 kB │ gzip:     0.68 kB
 dist/assets/KaTeX_Size3-Regular-CTq5MqoE.woff                   4.42 kB
 dist/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2                  4.92 kB
 dist/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2                  5.20 kB
@@ -89,7 +89,7 @@ dist/assets/LiteratureReviewView-EsP5prWl.css                   8.49 kB │ gzip
 dist/assets/DataAnalysisView-CMG4MQow.css                       9.27 kB │ gzip:     2.24 kB
 dist/assets/LibraryView-Dyy6zccU.css                           23.62 kB │ gzip:     4.35 kB
 dist/assets/index-CHJ_GEXg.css                                795.71 kB │ gzip:   141.37 kB
-dist/assets/dist-CjvOXDGk.js                                    0.07 kB │ gzip:     0.08 kB
+dist/assets/dist-CvHSLZD-.js                                    0.07 kB │ gzip:     0.08 kB
 dist/assets/upload-sz3_Ps91.js                                  0.21 kB │ gzip:     0.18 kB
 dist/assets/diff-ChtP43wD.js                                    0.30 kB │ gzip:     0.23 kB
 dist/assets/graduation-cap-Bl_nKtX5.js                          0.32 kB │ gzip:     0.23 kB
@@ -175,7 +175,7 @@ dist/assets/vbscript-D9f6rSsU.js                                5.43 kB │ gzip
 dist/assets/mirc-C9zpzAZU.js                                    5.91 kB │ gzip:     2.70 kB
 dist/assets/xquery-BKJx4mf9.js                                  6.15 kB │ gzip:     2.57 kB
 dist/assets/cobol-DHLQUbN7.js                                   6.19 kB │ gzip:     2.98 kB
-dist/assets/PaperToSlidesView-CwMu8TQq.js                       6.23 kB │ gzip:     2.23 kB
+dist/assets/PaperToSlidesView-DQVhTkoG.js                       6.23 kB │ gzip:     2.22 kB
 dist/assets/python-B_1Jd8HM.js                                  6.27 kB │ gzip:     2.67 kB
 dist/assets/scheme-D9qYN0V5.js                                  6.35 kB │ gzip:     2.37 kB
 dist/assets/pug-Gsm0M45u.js                                     6.64 kB │ gzip:     1.99 kB
@@ -193,46 +193,46 @@ dist/assets/perl-BkSkiI9m.js                                    9.73 kB │ gzip
 dist/assets/idl-BUZw3wgd.js                                     9.82 kB │ gzip:     4.40 kB
 dist/assets/gherkin-oBAE_ms0.js                                10.15 kB │ gzip:     5.09 kB
 dist/assets/dist-Lt37oJcW.js                                   11.52 kB │ gzip:     5.17 kB
-dist/assets/DataChartsView-C3iz-8cQ.js                         12.88 kB │ gzip:     4.42 kB
-dist/assets/BenchmarkRadarView-Daz_NdQ7.js                     13.28 kB │ gzip:     4.43 kB
+dist/assets/DataChartsView-DlguBNbB.js                         12.88 kB │ gzip:     4.42 kB
+dist/assets/BenchmarkRadarView-CtgyUkEa.js                     13.28 kB │ gzip:     4.43 kB
 dist/assets/dist-P_zK97aS.js                                   14.27 kB │ gzip:     5.76 kB
 dist/assets/dist-Du7m9rT2.js                                   16.19 kB │ gzip:     7.46 kB
 dist/assets/javascript-DoL9Wb-Q.js                             16.96 kB │ gzip:     5.72 kB
 dist/assets/dist-CeGBMMLh.js                                   20.65 kB │ gzip:     9.32 kB
-dist/assets/NewsView-DEkjQoyf.js                               21.17 kB │ gzip:     6.32 kB
+dist/assets/NewsView-LW5IOTrw.js                               21.17 kB │ gzip:     6.32 kB
 dist/assets/dist-CHJFwEmq.js                                   21.67 kB │ gzip:    10.08 kB
-dist/assets/LiteratureReviewView-DV2W1SeX.js                   21.86 kB │ gzip:     6.73 kB
+dist/assets/LiteratureReviewView-DTV9Y_ym.js                   21.86 kB │ gzip:     6.73 kB
 dist/assets/clike-D_6L3tnO.js                                  22.05 kB │ gzip:     7.75 kB
 dist/assets/dist-Cn6l6bXL.js                                   22.92 kB │ gzip:    10.41 kB
 dist/assets/stylus-BOVgKnng.js                                 23.51 kB │ gzip:     8.55 kB
-dist/assets/ExtensionsView-Dxb4T9ny.js                         23.69 kB │ gzip:     6.19 kB
-dist/assets/PaperReviewView-ClGI47YI.js                        23.73 kB │ gzip:     6.34 kB
+dist/assets/ExtensionsView-Bgj7hNjT.js                         23.69 kB │ gzip:     6.19 kB
+dist/assets/PaperReviewView-BhAoE23C.js                        23.73 kB │ gzip:     6.34 kB
 dist/assets/css-CnaYoQib.js                                    24.66 kB │ gzip:     8.25 kB
 dist/assets/dist-DnWZ1VCJ.js                                   26.83 kB │ gzip:    12.77 kB
 dist/assets/dist-sx395by3.js                                   28.49 kB │ gzip:    11.60 kB
-dist/assets/ReproduceView-QjRD-nk7.js                          30.10 kB │ gzip:     8.35 kB
+dist/assets/ReproduceView-BU1I1vkB.js                          30.10 kB │ gzip:     8.35 kB
 dist/assets/dist-BF_fabtq.js                                   30.68 kB │ gzip:    12.72 kB
 dist/assets/dist-Ciypyz3N.js                                   32.12 kB │ gzip:    13.01 kB
 dist/assets/dist-1EH0yz5J.js                                   35.04 kB │ gzip:    12.36 kB
 dist/assets/sql-DuQMFDvy.js                                    36.83 kB │ gzip:    10.90 kB
 dist/assets/dist-BWVR_02-.js                                   44.54 kB │ gzip:    19.31 kB
 dist/assets/dist-BHB8rnJo.js                                   47.69 kB │ gzip:    19.52 kB
-dist/assets/PaperWritingView-BcduDWEU.js                       69.93 kB │ gzip:    18.75 kB
+dist/assets/PaperWritingView-9nLtRm7J.js                       69.93 kB │ gzip:    18.75 kB
 dist/assets/dist-wP4tBgex.js                                   83.64 kB │ gzip:    30.64 kB
 dist/assets/dist-BgKeFFMX.js                                   84.63 kB │ gzip:    33.74 kB
-dist/assets/DataAnalysisView-Py3Jld7k.js                       86.85 kB │ gzip:    24.94 kB
+dist/assets/DataAnalysisView-CDJN4LEb.js                       86.85 kB │ gzip:    24.94 kB
 dist/assets/dist-CGQquZd2.js                                   98.10 kB │ gzip:    28.76 kB
 dist/assets/dist-CfLt1Wzg.js                                  103.86 kB │ gzip:    34.74 kB
-dist/assets/FileCodeEditor-BPZggMpY.js                        123.40 kB │ gzip:    38.54 kB
+dist/assets/FileCodeEditor-BsQIZKvz.js                        123.40 kB │ gzip:    38.54 kB
 dist/assets/i18n-C352AJox.js                                  171.19 kB │ gzip:    66.42 kB
-dist/assets/LibraryView-BSAZ755S.js                           192.44 kB │ gzip:    59.77 kB
+dist/assets/LibraryView-Cu3jvD-o.js                           192.44 kB │ gzip:    59.77 kB
 dist/assets/dist-DxLis5M0.js                                  342.63 kB │ gzip:   110.78 kB
-dist/assets/ImageCreationView-D5mVoclB.js                     350.27 kB │ gzip:    92.79 kB
-dist/assets/pdf-runtime-Bcgl-Wuw.js                           398.35 kB │ gzip:   118.03 kB
+dist/assets/ImageCreationView-m-xOAyW1.js                     350.27 kB │ gzip:    92.78 kB
+dist/assets/pdf-runtime-t9Spo2lG.js                           398.35 kB │ gzip:   118.03 kB
 dist/assets/opencode-sprite-DjgBko19.js                       943.98 kB │ gzip:   247.17 kB
-dist/assets/index-BQWNnm51.js                               1,864.39 kB │ gzip:   540.68 kB
+dist/assets/index-BziUCfP1.js                               1,864.34 kB │ gzip:   540.65 kB
 
-✓ built in 1.54s
+✓ built in 1.09s
 [plugin builtin:vite-reporter] 
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
