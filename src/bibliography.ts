@@ -360,7 +360,7 @@ export function exportBibliography(papers: BibliographyPaper[]) {
 
 // Only retained rows can represent another import. A discarded title-only
 // match has no authority to hide a later entry with a different DOI.
-export function indexBibliographyBatch(entries: BibliographyEntry[]) {
+export function indexBibliographyBatch(entries: BibliographyEntry[], savedPapers: AcademicSearchResult[] = []) {
   const byIdentity = new Map<string, Set<AcademicSearchResult>>();
   const repeatedRows = new Set<number>();
   const representatives = new Map<number, AcademicSearchResult>();
@@ -368,13 +368,6 @@ export function indexBibliographyBatch(entries: BibliographyEntry[]) {
     const group = byIdentity.get(key);
     if (group) group.add(representative);
     else byIdentity.set(key, new Set([representative]));
-  };
-  const learnIdentifiers = (representative: AcademicSearchResult, paper: AcademicSearchResult) => {
-    for (const [field, normalize] of identifierFields) {
-      if (!paper[field] || representative[field]) continue;
-      representative[field] = paper[field];
-      addIdentity(field + ":" + normalize(paper[field]), representative);
-    }
   };
   entries.forEach(({ paper }, index) => {
     const identities = identifierFields.flatMap(([field, normalize]) =>
@@ -388,15 +381,27 @@ export function indexBibliographyBatch(entries: BibliographyEntry[]) {
     }
     if (representative) {
       repeatedRows.add(index);
-      if (titleKey) addIdentity(titleKey, representative);
-      learnIdentifiers(representative, paper);
+      if (titleKey) addIdentity(titleKey, { ...representative, ...paper });
+      for (const [field, normalize] of identifierFields) {
+        if (!paper[field] || representative[field]) continue;
+        representative[field] = paper[field];
+        addIdentity(field + ":" + normalize(paper[field]), representative);
+      }
       return;
     }
     const titleMatch = titleKey && matchBibliographyPaper(paper, [...(byIdentity.get(titleKey) || [])], { titleAlreadyMatched: true });
     if (titleMatch) {
-      repeatedRows.add(index);
-      learnIdentifiers(titleMatch, paper);
-      return;
+      // Check the saved identity before learning aliases from a weak title match.
+      const savedIdentity = savedPapers.length ? matchBibliographyPaper(titleMatch, savedPapers) : undefined;
+      if (!savedIdentity || !hasConflictingBibliographyIdentifiers(paper, savedIdentity)) {
+        repeatedRows.add(index);
+        for (const [field, normalize] of identifierFields) {
+          if (!paper[field] || titleMatch[field]) continue;
+          titleMatch[field] = paper[field];
+          addIdentity(field + ":" + normalize(paper[field]), titleMatch);
+        }
+        return;
+      }
     }
     representative = { ...paper };
     const legacy = legacySpellings.get(paper);

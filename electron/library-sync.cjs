@@ -52,7 +52,8 @@ function createLibrarySync({ store, api } = {}) {
       if (byKey.has(paper.canonical_key)) return null;
       const exact = byFingerprint.get(fingerprint);
       if (exact) return exact;
-      // A truncated author list can change the hash without changing the work.
+      // A missing year or a truncated author list can make the saved key differ
+      // from the current fingerprint without describing a different work.
       const candidates = (byTitle.get(titleIdentity(paper.title)) || []).filter(item =>
         String(item.canonical_key || "").startsWith("title:")
         && !Object.entries(identifier).some(([key, normalize]) => normalize(item[key]))
