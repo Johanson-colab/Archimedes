@@ -128,7 +128,7 @@ interface ResearchDeskBridge {
     createResearchThread: (input: { projectId?: string; workspacePath?: string; workspaceId?: string; mode?: ResearchMode; visibility?: "project" | "private"; title?: string }) => Promise<ResearchThreadDetail>;
     forkResearchThread: (threadId: string, workspace?: string, side?: boolean) => Promise<ResearchThreadDetail>;
     undoResearchTurn: (threadId: string, workspace?: string) => Promise<{ thread: ResearchThreadDetail; prompt: string; backupThreadId: string }>;
-    compactResearchThread: (threadId: string, workspace?: string) => Promise<ResearchThreadDetail>;
+    compactResearchThread: (threadId: string, workspace?: string, modelProfileId?: string, backend?: string) => Promise<ResearchThreadDetail>;
     exportResearchThread: (threadId: string, workspace?: string) => Promise<{ canceled: boolean; path?: string }>;
     getResearchSnapshot: () => Promise<WorkspaceSnapshot>;
     createResearchNode: (input: { projectId: string; threadId?: string | null; kind: ResearchGraphNodeKind; status?: ResearchGraphStatus; title: string; summary?: string; content?: Record<string, unknown>; parents?: ResearchGraphParent[]; author?: string }) => Promise<ResearchGraphNode>;

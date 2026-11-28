@@ -115,7 +115,7 @@ contextBridge.exposeInMainWorld("researchDesk", {
   createResearchThread: (input) => ipcRenderer.invoke("research-thread:create", input),
   forkResearchThread: (threadId, workspace, side = false) => ipcRenderer.invoke("research-thread:fork", { threadId, workspace, side }),
   undoResearchTurn: (threadId, workspace) => ipcRenderer.invoke("research-thread:undo", { threadId, workspace }),
-  compactResearchThread: (threadId, workspace) => ipcRenderer.invoke("research-thread:compact", { threadId, workspace }),
+  compactResearchThread: (threadId, workspace, modelProfileId, backend) => ipcRenderer.invoke("research-thread:compact", { threadId, workspace, modelProfileId, backend }),
   exportResearchThread: (threadId, workspace) => ipcRenderer.invoke("research-thread:export", { threadId, workspace }),
   createResearchProject: (input) => ipcRenderer.invoke("research-project:create", input),
   renameResearchProject: (id, name) => ipcRenderer.invoke("research-project:rename", { id, name }),

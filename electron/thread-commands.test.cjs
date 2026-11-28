@@ -141,6 +141,38 @@ test("main Work native compaction bypasses the API summary and preserves visible
   assert.equal(result.context_summary, "");
 });
 
+test("manual compaction uses the API profile selected in the chat", async (t) => {
+  const { root, thread } = fixture(t);
+  addTurn(thread.id, "Question", "Answer");
+  const handlers = new Map();
+  let profileId, used;
+  registerThreadCommands({ ipcMain: { handle: (name, handler) => handlers.set(name, handler) }, store,
+    agent: { complete: async (config) => { used = config; return { content: "Selected profile summary" }; } },
+    modelConfig: { getActiveModelConfig: () => ({ apiKey: "default-key" }), getAgentModelConfig: (id) => { profileId = id; return { apiKey: "profile-key" }; } },
+    dataWorkspace: () => root });
+  await handlers.get("research-thread:compact")({}, { threadId: thread.id, modelProfileId: "chosen-profile" });
+  assert.equal(profileId, "chosen-profile");
+  assert.equal(used.apiKey, "profile-key");
+});
+
+test("native compaction clears an effort incompatible with the bound model", async (t) => {
+  const { root, thread } = fixture(t);
+  addTurn(thread.id, "Native question", "Native answer");
+  store.nativeAgentBindings(thread.id).save({ native_thread_id: "native-thread", workspace: root, model: "chat-model", last_turn_id: null, backend: "codex" });
+  const handlers = new Map();
+  let used;
+  registerThreadCommands({ ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+    store: { ...store, canAccessProject: () => true }, agent: {}, modelConfig: {},
+    dataWorkspace: () => root,
+    nativeBackend: {
+      getConfig: () => ({ backend: "codex", effort: "xhigh", profiles: { codex: { model: "saved-model" } } }),
+      compact: async (input) => { used = input.config; },
+    } });
+  await handlers.get("research-thread:compact")({}, { threadId: thread.id });
+  assert.equal(used.model, "chat-model");
+  assert.equal(used.effort, "");
+});
+
 test("native compaction requires editor access before starting or persisting its result", async (t) => {
   const { root, thread } = fixture(t);
   addTurn(thread.id, "Question", "Answer");

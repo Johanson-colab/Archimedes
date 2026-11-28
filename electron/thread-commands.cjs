@@ -85,12 +85,15 @@ function registerThreadCommands({ ipcMain, store, agent, modelConfig, dialog, Br
     compacting.add(key);
     try {
       const configured = nativeBackend?.getConfig();
-      const harness = thread.harness || configured?.backend;
+      const requestedHarness = typeof input.backend === "string" ? input.backend : "";
+      if (requestedHarness && !["api", "codex", "claude", "opencode", "antigravity"].includes(requestedHarness)) throw new Error("Unknown harness.");
+      const harness = requestedHarness || thread.harness || configured?.backend || "api";
       const bindings = store.nativeAgentBindings(thread.id);
       const binding = bindings.get();
       const backend = configured && harness && harness !== "api"
         ? { ...configured, ...configured.profiles?.[harness], ...(binding && binding.model !== undefined ? { model: binding.model } : {}), backend: harness }
         : null;
+      if (backend && binding?.model !== undefined && binding.model !== configured?.profiles?.[harness]?.model) backend.effort = "";
       if (backend && thread.kind !== "paper") {
         const requireEditor = () => {
           if (!store.canAccessProject(thread.project_id, "editor")) throw new Error("You do not have permission to edit this conversation.");
@@ -106,7 +109,15 @@ function registerThreadCommands({ ipcMain, store, agent, modelConfig, dialog, Br
         if (current.turns.at(-1)?.id !== expectedTurnId || current.status === "running") throw new Error("Conversation changed during native compaction. Reload it before continuing.");
         return current;
       }
-      const summary = await summarizeConversation(context, agent.complete, modelConfig.getActiveModelConfig(), AbortSignal.timeout(180_000));
+      let compactionConfig;
+      try {
+        compactionConfig = harness === "api" && typeof input.modelProfileId === "string" && input.modelProfileId
+          ? modelConfig.getAgentModelConfig(input.modelProfileId)
+          : modelConfig.getActiveModelConfig();
+      } catch (error) {
+        throw new Error(`The model profile selected for this chat is unavailable: ${error.message}`);
+      }
+      const summary = await summarizeConversation(context, agent.complete, compactionConfig, AbortSignal.timeout(180_000));
       store.openWorkspace(workspace);
       return store.compactResearchThread(thread.id, summary, expectedTurnId);
     } finally { compacting.delete(key); }

@@ -1,0 +1,28 @@
+✔ harness picker exposes five entries, switches supported runtimes and opens Models (194.191292ms)
+✖ model search keeps typing in the input and leaves Escape and Tab to the menu (52.661042ms)
+✔ busy state disables switching and failed saves keep the current harness (12.613333ms)
+✔ an established chat explains that another harness starts a new chat (10.490208ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1612.289875
+
+✖ failing tests:
+
+test at electron/harness-picker.test.cjs:62:1
+✖ model search keeps typing in the input and leaves Escape and Tab to the menu (52.661042ms)
+  AssertionError [ERR_ASSERTION]: Escape closes the picker from the search field
+      at TestContext.<anonymous> (/Users/fei/Desktop/Archimedes/electron/harness-picker.test.cjs:78:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

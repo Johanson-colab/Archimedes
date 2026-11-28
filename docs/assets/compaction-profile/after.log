@@ -1,0 +1,21 @@
+✔ fork persists a separate history with remapped events, visibility and compaction boundary (103.731458ms)
+✔ undo persists the shortened thread and a private recoverable backup without touching files (57.065625ms)
+✔ manual compaction replaces only model context and includes future turns exactly once (47.872583ms)
+✔ running turns and empty history cannot be undone or compacted (37.580375ms)
+✔ compaction summarizes all chunks and preserves the previous summary (1.117083ms)
+✔ Init loads workspace instructions and rejects an AGENTS.md symlink escaping the project (43.179167ms)
+✔ Markdown export includes full messages and source URLs (0.475ms)
+✔ main Work native compaction bypasses the API summary and preserves visible history (44.150417ms)
+✔ manual compaction uses the API profile selected in the chat (91.446292ms)
+✔ native compaction clears an effort incompatible with the bound model (68.000334ms)
+✔ native compaction requires editor access before starting or persisting its result (55.093416ms)
+✔ IPC exports Markdown or JSON and canceling the dialog writes nothing (82.895083ms)
+✔ a rejected or stale model summary never replaces stored history (47.562292ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 844.983208

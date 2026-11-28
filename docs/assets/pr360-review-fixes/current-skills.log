@@ -1,0 +1,51 @@
+✔ Research alone never installs IdeaSpark; only an explicit request does (2.196042ms)
+✔ all native harnesses receive the complete relocatable package without credentials (90.332417ms)
+✔ Explicit IdeaSpark resumes its original run after a restart and never overwrites phase output (46.040209ms)
+✔ workspace changes allocate a new run and tampered persisted paths fail before traversal (64.216542ms)
+✔ user-owned or modified skill folders are preserved and never silently replaced (36.795375ms)
+✔ linked skill roots and linked run directories are rejected (40.890209ms)
+✔ read labels require a native read of the installed skill rather than just mentioning it (0.405542ms)
+✖ bundled navigator executes from a foreign cwd and reports the first stage without retrieval (106.092ms)
+✔ API Research installs and resumes its own IdeaSpark package (36.545917ms)
+✔ API resume exposes incomplete phase checkpoints without declaring their outcome (38.042875ms)
+✔ No mode resumes an old IdeaSpark skill without an explicit request (35.962167ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 10
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 618.578667
+
+✖ failing tests:
+
+test at electron/agent/research-skills.test.cjs:112:1
+✖ bundled navigator executes from a foreign cwd and reports the first stage without retrieval (106.092ms)
+  AssertionError [ERR_ASSERTION]: Traceback (most recent call last):
+    File "/private/var/folders/y6/7f277x5n4z14sqwsw21h8ffm0000gn/T/archimedes-skills-test-gpTIX0/.agents/skills/archimedes-idea-spark/scripts/run.py", line 1284, in <module>
+      main()
+    File "/private/var/folders/y6/7f277x5n4z14sqwsw21h8ffm0000gn/T/archimedes-skills-test-gpTIX0/.agents/skills/archimedes-idea-spark/scripts/run.py", line 1280, in main
+      sys.exit(args.func(args))
+               ^^^^^^^^^^^^^^^
+    File "/private/var/folders/y6/7f277x5n4z14sqwsw21h8ffm0000gn/T/archimedes-skills-test-gpTIX0/.agents/skills/archimedes-idea-spark/scripts/run.py", line 1256, in _cmd_next
+      from scripts.next_step import cmd_next
+  ModuleNotFoundError: No module named 'scripts.next_step'
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (/Users/fei/Desktop/Archimedes/electron/agent/research-skills.test.cjs:119:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
