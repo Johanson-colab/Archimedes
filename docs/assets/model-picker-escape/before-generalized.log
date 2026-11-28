@@ -1,0 +1,310 @@
+✔ harness picker exposes five entries, switches supported runtimes and opens Models (156.282042ms)
+✖ electron/harness-picker.test.cjs (102537.432917ms)
+✖ menu typeahead ignores text input events while Escape and Tab still dismiss (1.811334ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 1
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 102545.208
+
+✖ failing tests:
+
+test at electron/harness-picker.test.cjs:1:1
+✖ electron/harness-picker.test.cjs (102537.432917ms)
+  'test failed'
+
+test at electron/ui-audit-model-picker-keys.test.cjs:9:1
+✖ menu typeahead ignores text input events while Escape and Tab still dismiss (1.811334ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /closest\("input, textarea, \[contenteditable='true'\]"\) && event\.key !== "Tab"/. Input:
+  
+  'import { createPortal } from "react-dom";\n' +
+    'import {\n' +
+    '  useCallback,\n' +
+    '  useEffect,\n' +
+    '  useId,\n' +
+    '  useLayoutEffect,\n' +
+    '  useRef,\n' +
+    '  useState,\n' +
+    '  type ButtonHTMLAttributes,\n' +
+    '  type CSSProperties,\n' +
+    '  type KeyboardEvent as ReactKeyboardEvent,\n' +
+    '  type ReactNode,\n' +
+    '  type RefObject,\n' +
+    '} from "react";\n' +
+    'import { Check, ChevronRight } from "lucide-react";\n' +
+    '\n' +
+    'export type MenuPlacement = "bottom-start" | "bottom-end" | "top-start" | "top-end";\n' +
+    'type RectLike = { left: number; top: number; right: number; bottom: number; width: number; height: number };\n' +
+    'type MenuRole = "menu" | "listbox" | "dialog" | "group";\n' +
+    '\n' +
+    'type MenuSurfaceProps = {\n' +
+    '  open: boolean;\n' +
+    '  onClose: () => void;\n' +
+    '  anchorRef?: RefObject<HTMLElement | null>;\n' +
+    '  anchorRect?: RectLike | null;\n' +
+    '  cursor?: { x: number; y: number } | null;\n' +
+    '  placement?: MenuPlacement;\n' +
+    '  width?: number | "anchor";\n' +
+    '  minWidth?: number;\n' +
+    '  maxWidth?: number | string;\n' +
+    '  maxHeight?: number;\n' +
+    '  role?: MenuRole;\n' +
+    '  ariaLabel: string;\n' +
+    '  className?: string;\n' +
+    '  id?: string;\n' +
+    '  focus?: "first" | "none";\n' +
+    '  children: ReactNode;\n' +
+    '};\n' +
+    '\n' +
+    'const VIEWPORT_PAD = 8;\n' +
+    'const ANCHOR_GAP = 6;\n' +
+    '\n' +
+    'function elementRect(element: HTMLElement | null): RectLike | null {\n' +
+    '  if (!element) return null;\n' +
+    '  const rect = element.getBoundingClientRect();\n' +
+    '  return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height };\n' +
+    '}\n' +
+    '\n' +
+    'function cursorRect(point: { x: number; y: number }): RectLike {\n' +
+    '  return { left: point.x, top: point.y, right: point.x, bottom: point.y, width: 0, height: 0 };\n' +
+    '}\n' +
+    '\n' +
+    '/**\n' +
+    ' * Shared floating menu surface.\n' +
+    ' *\n' +
+    ' * Owns the behaviours that used to be copy-pasted into every menu: portal,\n' +
+    ' * viewport-aware positioning (flip + shift), outside pointer close, Escape,\n' +
+    ' * scroll/resize re-positioning, focus return, roving focus and typeahead.\n' +
+    ' * Visuals live in the `.menu-*` rules in styles.css and the `--menu-*` tokens.\n' +
+    ' */\n' +
+    'export function MenuSurface({\n' +
+    '  open,\n' +
+    '  onClose,\n' +
+    '  anchorRef,\n' +
+    '  anchorRect,\n' +
+    '  cursor,\n' +
+    '  placement = "bottom-start",\n' +
+    '  width,\n' +
+    '  minWidth = 260,\n' +
+    '  maxWidth,\n' +
+    '  maxHeight = 480,\n' +
+    '  role = "menu",\n' +
+    '  ariaLabel,\n' +
+    '  className = "",\n' +
+    '  id,\n' +
+    '  focus = "first",\n' +
+    '  children,\n' +
+    '}: MenuSurfaceProps) {\n' +
+    '  const generatedId = useId();\n' +
+    '  const menuId = id ?? `menu-${generatedId.replace(/:/g, "")}`;\n' +
+    '  const panelRef = useRef<HTMLDivElement>(null);\n' +
+    '  const pointerOutsideRef = useRef(false);\n' +
+    '  const typeaheadRef = useRef({ text: "", at: 0 });\n' +
+    '  const [position, setPosition] = useState<{ left: number; top: number; width?: number } | null>(null);\n' +
+    '  const [ready, setReady] = useState(false);\n' +
+    '\n' +
+    '  const anchorElement = useCallback(() => anchorRef?.current ?? null, [anchorRef]);\n' +
+    '\n' +
+    '  const updatePosition = useCallback(() => {\n' +
+    '    const panel = panelRef.current;\n' +
+    '    if (!panel) return;\n' +
+    '    const anchor = anchorRect ?? elementRect(anchorElement()) ?? (cursor ? cursorRect(cursor) : null);\n' +
+    '    if (!anchor) return;\n' +
+    '    const panelRect = panel.getBoundingClientRect();\n' +
+    '    const panelWidth = width === "anchor" ? Math.max(minWidth, anchor.width) : panelRect.width;\n' +
+    '    const panelHeight = panelRect.height;\n' +
+    '    const viewportWidth = window.innerWidth;\n' +
+    '    const viewportHeight = window.innerHeight;\n' +
+    '    const preferTop = placement.startsWith("top");\n' +
+    '    const alignEnd = placement.endsWith("end");\n' +
+    '\n' +
+    '    let left = alignEnd ? anchor.right - panelWidth : anchor.left;\n' +
+    '    if (cursor) left = cursor.x;\n' +
+    '\n' +
+    '    let top = preferTop ? anchor.top - panelHeight - ANCHOR_GAP : anchor.bottom + ANCHOR_GAP;\n' +
+    '    if (cursor) top = cursor.y;\n' +
+    '\n' +
+    '    if (!preferTop && top + panelHeight > viewportHeight - VIEWPORT_PAD) {\n' +
+    '      const above = anchor.top - panelHeight - ANCHOR_GAP;\n' +
+    '      top = above >= VIEWPORT_PAD || anchor.top > viewportHeight - anchor.bottom ? above : viewportHeight - panelHeight - VIEWPORT_PAD;\n' +
+    '    }\n' +
+    '    if (preferTop && top < VIEWPORT_PAD) {\n' +
+    '      const below = anchor.bottom + ANCHOR_GAP;\n' +
+    '      top = below + panelHeight <= viewportHeight - VIEWPORT_PAD || anchor.bottom < viewportHeight / 2 ? below : VIEWPORT_PAD;\n' +
+    '    }\n' +
+    '\n' +
+    '    const maxLeft = Math.max(VIEWPORT_PAD, viewportWidth - panelWidth - VIEWPORT_PAD);\n' +
+    '    const maxTop = Math.max(VIEWPORT_PAD, viewportHeight - panelHeight - VIEWPORT_PAD);\n' +
+    '    left = Math.min(Math.max(VIEWPORT_PAD, left), maxLeft);\n' +
+    '    top = Math.min(Math.max(VIEWPORT_PAD, top), maxTop);\n' +
+    '    const resolvedWidth = width === "anchor" ? Math.max(minWidth, anchor.width) : undefined;\n' +
+    '    setPosition((current) => (current && current.left === left && current.top === top && current.width === resolvedWidth ? current : { left, top, width: resolvedWidth }));\n' +
+    '    setReady(true);\n' +
+    '  }, [anchorRect, anchorElement, cursor, minWidth, placement, width]);\n' +
+    '\n' +
+    '  useLayoutEffect(() => {\n' +
+    '    if (!open) {\n' +
+    '      setReady(false);\n' +
+    '      setPosition(null);\n' +
+    '      return;\n' +
+    '    }\n' +
+    '    setReady(false);\n' +
+    '    setPosition(null);\n' +
+    '    updatePosition();\n' +
+    '    const frame = requestAnimationFrame(updatePosition);\n' +
+    '    return () => cancelAnimationFrame(frame);\n' +
+    '  }, [open, updatePosition]);\n' +
+    '\n' +
+    '  useEffect(() => {\n' +
+    '    if (!open) return;\n' +
+    '    const panel = panelRef.current;\n' +
+    '    if (!panel) return;\n' +
+    '    const observer = new ResizeObserver(() => updatePosition());\n' +
+    '    observer.observe(panel);\n' +
+    '    const anchor = anchorElement();\n' +
+    '    if (anchor) observer.observe(anchor);\n' +
+    '    const onScroll = () => updatePosition();\n' +
+    '    const onResize = () => updatePosition();\n' +
+    '    window.addEventListener("scroll", onScroll, true);\n' +
+    '    window.addEventListener("resize", onResize);\n' +
+    '    return () => {\n' +
+    '      observer.disconnect();\n' +
+    '      window.removeEventListener("scroll", onScroll, true);\n' +
+    '      window.removeEventListener("resize", onResize);\n' +
+    '    };\n' +
+    '  }, [open, updatePosition, anchorElement]);\n' +
+    '\n' +
+    '  useEffect(() => {\n' +
+    '    if (!open) return;\n' +
+    '    const onPointerDown = (event: PointerEvent) => {\n' +
+    '      const target = event.target as Node | null;\n' +
+    '      if (!target) return;\n' +
+    '      if (panelRef.current?.contains(target)) return;\n' +
+    '      if (anchorElement()?.contains(target)) return;\n' +
+    '      pointerOutsideRef.current = true;\n' +
+    '      onClose();\n' +
+    '    };\n' +
+    '    const onKeyDown = (event: KeyboardEvent) => {\n' +
+    '      if (event.key !== "Escape") return;\n' +
+    '      event.preventDefault();\n' +
+    '      onClose();\n' +
+    '    };\n' +
+    '    document.addEventListener("pointerdown", onPointerDown, true);\n' +
+    '    document.addEventListener("keydown", onKeyDown);\n' +
+    '    return () => {\n' +
+    '      document.removeEventListener("pointerdown", onPointerDown, true);\n' +
+    '      document.removeEventListener("keydown", onKeyDown);\n' +
+    '    };\n' +
+    '  }, [open, onClose, anchorElement]);\n' +
+    '\n' +
+    '  useEffect(() => {\n' +
+    '    if (!open) return;\n' +
+    '    const anchor = anchorElement();\n' +
+    '    return () => {\n' +
+    '      if (pointerOutsideRef.current) {\n' +
+    '        pointerOutsideRef.current = false;\n' +
+    '        return;\n' +
+    '      }\n' +
+    '      const active = document.activeElement;\n' +
+    '      const panel = panelRef.current;\n' +
+    '      if (active === document.body || active === null || panel?.contains(active)) anchor?.focus();\n' +
+    '    };\n' +
+    '  }, [open, anchorElement]);\n' +
+    '\n' +
+    '  const menuItems = useCallback((): HTMLElement[] => {\n' +
+    '    const panel = panelRef.current;\n' +
+    '    if (!panel) return [];\n' +
+    `    return [...panel.querySelectorAll<HTMLElement>("[data-menu-item]:not([disabled]):not([aria-disabled='true'])")];\n` +
+    '  }, []);\n' +
+    '\n' +
+    '  const moveFocus = useCallback((direction: 1 | -1) => {\n' +
+    '    const items = menuItems();\n' +
+    '    if (!items.length) return;\n' +
+    '    const index = items.indexOf(document.activeElement as HTMLElement);\n' +
+    '    const next = index === -1 ? (direction === 1 ? 0 : items.length - 1) : (index + direction + items.length) % items.length;\n' +
+    '    items[next]?.focus();\n' +
+    '  }, [menuItems]);\n' +
+    '\n' +
+    '  useEffect(() => {\n' +
+    '    if (!open || focus === "none" || !ready) return;\n' +
+    '    const frame = requestAnimationFrame(() => {\n' +
+    '      const panel = panelRef.current;\n' +
+    '      if (!panel) return;\n' +
+    '      if (role === "menu" || role === "listbox") {\n' +
+    '        menuItems()[0]?.focus();\n' +
+    '        return;\n' +
+    '      }\n' +
+    '      for (const item of menuItems()) item.tabIndex = 0;\n' +
+    '      const target = panel.querySelector<HTMLElement>(\n' +
+    '        "input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [data-menu-item]:not([disabled]), button:not([disabled]), a[href]",\n' +
+    '      );\n' +
+    '      target?.focus();\n' +
+    '    });\n' +
+    '    return () => cancelAnimationFrame(frame);\n' +
+    '  }, [open, focus, ready, role, menuItems]);\n' +
+    '\n' +
+    '  useEffect(() => {\n' +
+    '    if (!open || role !== "menu") return;\n' +
+    '    const panel = panelRef.current;\n' +
+    '    if (!panel) return;\n' +
+    '    const sync = (event: FocusEvent) => {\n' +
+    '      const target = event.target as HTMLElement | null;\n' +
+    '      if (!target?.matches("[data-menu-item]")) return;\n' +
+    '      for (const item of menuItems()) item.tabIndex = item === target ? 0 : -1;\n' +
+    '    };\n' +
+    '    panel.addEventListener("focusin", sync);\n' +
+    '    return () => panel.removeEventListener("focusin", sync);\n' +
+    '  }, [open, role, menuItems]);\n' +
+    '\n' +
+    '  if (!open) return null;\n' +
+    '\n' +
+    '  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {\n' +
+    '    if (event.key === "Escape") {\n' +
+    '      event.preventDefault();\n' +
+    '      onClose();\n' +
+    '      return;\n' +
+    '    }\n' +
+    '    if (role !== "menu" && role !== "listbox") return;\n' +
+    '    if (event.key === "Tab") {\n' +
+    '      onClose();\n' +
+    '      return;\n' +
+    '    }\n' +
+    '    if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {\n' +
+    '      event.preventDefault();\n' +
+    '      const items = menuItems();\n' +
+    '      if (!items.length) return;\n' +
+    '      if (event.key === "Home") items[0]?.focus();\n' +
+    '      else if (event.key === "End") items.at(-1)?.focus();\n' +
+    '      else moveFocus(event.key === "ArrowDown" ? 1 : -1);\n' +
+    '      return;\n' +
+    '    }\n' +
+    '    if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {\n' +
+    '      const now = Date.now();\n' +
+    '      const state = typeaheadRef.current;\n' +
+    '      const text = (now - state.at > 600 ? "" : state.text) + event.key.toLowerCase();\n' +
+    '      typeaheadRef.current = { text, at: now };\n' +
+    '      const items = menuItems();\n' +
+    '      const start = Math.max(0, items.indexOf(document.activeElement as HTMLElement));\n' +
+    '      const ordered = [...items.slice(start + 1), ...items.slice(0, start + 1)];\n' +
+    '      ordered.find((item) => (item.textContent ?? "").toLowerCase().trim().startsWith(text))?.focus();\n' +
+    '    }\n' +
+    '  };\n' +
+    '\n' +
+    '  const style = {\n' +
+    '    left: posi'... 2135 more characters
+  
+      at TestContext.<anonymous> (/Users/fei/Desktop/Archimedes/electron/ui-audit-model-picker-keys.test.cjs:10:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'import { createPortal } from "react-dom";\nimport {\n  useCallback,\n  useEffect,\n  useId,\n  useLayoutEffect,\n  useRef,\n  useState,\n  type ButtonHTMLAttributes,\n  type CSSProperties,\n  type KeyboardEvent as ReactKeyboardEvent,\n  type ReactNode,\n  type RefObject,\n} from "react";\nimport { Check, ChevronRight } from "lucide-react";\n\nexport type MenuPlacement = "bottom-start" | "bottom-end" | "top-start" | "top-end";\ntype RectLike = { left: number; top: number; right: number; bottom: number; width: number; height: number };\ntype MenuRole = "menu" | "listbox" | "dialog" | "group";\n\ntype MenuSurfaceProps = {\n  open: boolean;\n  onClose: () => void;\n  anchorRef?: RefObject<HTMLElement | null>;\n  anchorRect?: RectLike | null;\n  cursor?: { x: number; y: number } | null;\n  placement?: MenuPlacement;\n  width?: number | "anchor";\n  minWidth?: number;\n  maxWidth?: number | string;\n  maxHeight?: number;\n  role?: MenuRole;\n  ariaLabel: string;\n  className?: string;\n  id?: string;\n  focus?: "first" | "none";\n  children: ReactNode;\n};\n\nconst VIEWPORT_PAD = 8;\nconst ANCHOR_GAP = 6;\n\nfunction elementRect(element: HTMLElement | null): RectLike | null {\n  if (!element) return null;\n  const rect = element.getBoundingClientRect();\n  return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height };\n}\n\nfunction cursorRect(point: { x: number; y: number }): RectLike {\n  return { left: point.x, top: point.y, right: point.x, bottom: point.y, width: 0, height: 0 };\n}\n\n/**\n * Shared floating menu surface.\n *\n * Owns the behaviours that used to be copy-pasted into every menu: portal,\n * viewport-aware positioning (flip + shift), outside pointer close, Escape,\n * scroll/resize re-positioning, focus return, roving focus and typeahead.\n * Visuals live in the `.menu-*` rules in styles.css and the `--menu-*` tokens.\n */\nexport function MenuSurface({\n  open,\n  onClose,\n  anchorRef,\n  anchorRect,\n  cursor,\n  placement = "bottom-start",\n  width,\n  minWidth = 260,\n  maxWidth,\n  maxHeight = 480,\n  role = "menu",\n  ariaLabel,\n  className = "",\n  id,\n  focus = "first",\n  children,\n}: MenuSurfaceProps) {\n  const generatedId = useId();\n  const menuId = id ?? `menu-${generatedId.replace(/:/g, "")}`;\n  const panelRef = useRef<HTMLDivElement>(null);\n  const pointerOutsideRef = useRef(false);\n  const typeaheadRef = useRef({ text: "", at: 0 });\n  const [position, setPosition] = useState<{ left: number; top: number; width?: number } | null>(null);\n  const [ready, setReady] = useState(false);\n\n  const anchorElement = useCallback(() => anchorRef?.current ?? null, [anchorRef]);\n\n  const updatePosition = useCallback(() => {\n    const panel = panelRef.current;\n    if (!panel) return;\n    const anchor = anchorRect ?? elementRect(anchorElement()) ?? (cursor ? cursorRect(cursor) : null);\n    if (!anchor) return;\n    const panelRect = panel.getBoundingClientRect();\n    const panelWidth = width === "anchor" ? Math.max(minWidth, anchor.width) : panelRect.width;\n    const panelHeight = panelRect.height;\n    const viewportWidth = window.innerWidth;\n    const viewportHeight = window.innerHeight;\n    const preferTop = placement.startsWith("top");\n    const alignEnd = placement.endsWith("end");\n\n    let left = alignEnd ? anchor.right - panelWidth : anchor.left;\n    if (cursor) left = cursor.x;\n\n    let top = preferTop ? anchor.top - panelHeight - ANCHOR_GAP : anchor.bottom + ANCHOR_GAP;\n    if (cursor) top = cursor.y;\n\n    if (!preferTop && top + panelHeight > viewportHeight - VIEWPORT_PAD) {\n      const above = anchor.top - panelHeight - ANCHOR_GAP;\n      top = above >= VIEWPORT_PAD || anchor.top > viewportHeight - anchor.bottom ? above : viewportHeight - panelHeight - VIEWPORT_PAD;\n    }\n    if (preferTop && top < VIEWPORT_PAD) {\n      const below = anchor.bottom + ANCHOR_GAP;\n      top = below + panelHeight <= viewportHeight - VIEWPORT_PAD || anchor.bottom < viewportHeight / 2 ? below : VIEWPORT_PAD;\n    }\n\n    const maxLeft = Math.max(VIEWPORT_PAD, viewportWidth - panelWidth - VIEWPORT_PAD);\n    const maxTop = Math.max(VIEWPORT_PAD, viewportHeight - panelHeight - VIEWPORT_PAD);\n    left = Math.min(Math.max(VIEWPORT_PAD, left), maxLeft);\n    top = Math.min(Math.max(VIEWPORT_PAD, top), maxTop);\n    const resolvedWidth = width === "anchor" ? Math.max(minWidth, anchor.width) : undefined;\n    setPosition((current) => (current && current.left === left && current.top === top && current.width === resolvedWidth ? current : { left, top, width: resolvedWidth }));\n    setReady(true);\n  }, [anchorRect, anchorElement, cursor, minWidth, placement, width]);\n\n  useLayoutEffect(() => {\n    if (!open) {\n      setReady(false);\n      setPosition(null);\n      return;\n    }\n    setReady(false);\n    setPosition(null);\n    updatePosition();\n    const frame = requestAnimationFrame(updatePosition);\n    return () => cancelAnimationFrame(frame);\n  }, [open, updatePosition]);\n\n  useEffect(() => {\n    if (!open) return;\n    const panel = panelRef.current;\n    if (!panel) return;\n    const observer = new ResizeObserver(() => updatePosition());\n    observer.observe(panel);\n    const anchor = anchorElement();\n    if (anchor) observer.observe(anchor);\n    const onScroll = () => updatePosition();\n    const onResize = () => updatePosition();\n    window.addEventListener("scroll", onScroll, true);\n    window.addEventListener("resize", onResize);\n    return () => {\n      observer.disconnect();\n      window.removeEventListener("scroll", onScroll, true);\n      window.removeEventListener("resize", onResize);\n    };\n  }, [open, updatePosition, anchorElement]);\n\n  useEffect(() => {\n    if (!open) return;\n    const onPointerDown = (event: PointerEvent) => {\n      const target = event.target as Node | null;\n      if (!target) return;\n      if (panelRef.current?.contains(target)) return;\n      if (anchorElement()?.contains(target)) return;\n      pointerOutsideRef.current = true;\n      onClose();\n    };\n    const onKeyDown = (event: KeyboardEvent) => {\n      if (event.key !== "Escape") return;\n      event.preventDefault();\n      onClose();\n    };\n    document.addEventListener("pointerdown", onPointerDown, true);\n    document.addEventListener("keydown", onKeyDown);\n    return () => {\n      document.removeEventListener("pointerdown", onPointerDown, true);\n      document.removeEventListener("keydown", onKeyDown);\n    };\n  }, [open, onClose, anchorElement]);\n\n  useEffect(() => {\n    if (!open) return;\n    const anchor = anchorElement();\n    return () => {\n      if (pointerOutsideRef.current) {\n        pointerOutsideRef.current = false;\n        return;\n      }\n      const active = document.activeElement;\n      const panel = panelRef.current;\n      if (active === document.body || active === null || panel?.contains(active)) anchor?.focus();\n    };\n  }, [open, anchorElement]);\n\n  const menuItems = useCallback((): HTMLElement[] => {\n    const panel = panelRef.current;\n    if (!panel) return [];\n    return [...panel.querySelectorAll<HTMLElement>("[data-menu-item]:not([disabled]):not([aria-disabled=\'true\'])")];\n  }, []);\n\n  const moveFocus = useCallback((direction: 1 | -1) => {\n    const items = menuItems();\n    if (!items.length) return;\n    const index = items.indexOf(document.activeElement as HTMLElement);\n    const next = index === -1 ? (direction === 1 ? 0 : items.length - 1) : (index + direction + items.length) % items.length;\n    items[next]?.focus();\n  }, [menuItems]);\n\n  useEffect(() => {\n    if (!open || focus === "none" || !ready) return;\n    const frame = requestAnimationFrame(() => {\n      const panel = panelRef.current;\n      if (!panel) return;\n      if (role === "menu" || role === "listbox") {\n        menuItems()[0]?.focus();\n        return;\n      }\n      for (const item of menuItems()) item.tabIndex = 0;\n      const target = panel.querySelector<HTMLElement>(\n        "input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [data-menu-item]:not([disabled]), button:not([disabled]), a[href]",\n      );\n      target?.focus();\n    });\n    return () => cancelAnimationFrame(frame);\n  }, [open, focus, ready, role, menuItems]);\n\n  useEffect(() => {\n    if (!open || role !== "menu") return;\n    const panel = panelRef.current;\n    if (!panel) return;\n    const sync = (event: FocusEvent) => {\n      const target = event.target as HTMLElement | null;\n      if (!target?.matches("[data-menu-item]")) return;\n      for (const item of menuItems()) item.tabIndex = item === target ? 0 : -1;\n    };\n    panel.addEventListener("focusin", sync);\n    return () => panel.removeEventListener("focusin", sync);\n  }, [open, role, menuItems]);\n\n  if (!open) return null;\n\n  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {\n    if (event.key === "Escape") {\n      event.preventDefault();\n      onClose();\n      return;\n    }\n    if (role !== "menu" && role !== "listbox") return;\n    if (event.key === "Tab") {\n      onClose();\n      return;\n    }\n    if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {\n      event.preventDefault();\n      const items = menuItems();\n      if (!items.length) return;\n      if (event.key === "Home") items[0]?.focus();\n      else if (event.key === "End") items.at(-1)?.focus();\n      else moveFocus(event.key === "ArrowDown" ? 1 : -1);\n      return;\n    }\n    if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {\n      const now = Date.now();\n      const state = typeaheadRef.current;\n      const text = (now - state.at > 600 ? "" : state.text) + event.key.toLowerCase();\n      typeaheadRef.current = { text, at: now };\n      const items = menuItems();\n      const start = Math.max(0, items.indexOf(document.activeElement as HTMLElement));\n      const ordered = [...items.slice(start + 1), ...items.slice(0, start + 1)];\n      ordered.find((item) => (item.textContent ?? "").toLowerCase().trim().startsWith(text))?.focus();\n    }\n  };\n\n  const style = {\n    left: posi'... 2135 more characters,
+    expected: /closest\("input, textarea, \[contenteditable='true'\]"\) && event\.key !== "Tab"/,
+    operator: 'match',
+    diff: 'simple'
+  }

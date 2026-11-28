@@ -1,0 +1,13 @@
+✔ harness picker exposes five entries, switches supported runtimes and opens Models (148.527083ms)
+✔ model search keeps text keys in the input and lets Escape and Tab dismiss the menu (40.108667ms)
+✔ busy state disables switching and failed saves keep the current harness (6.498ms)
+✔ an established chat explains that another harness starts a new chat (4.346875ms)
+✔ menu typeahead ignores text input events while Escape and Tab still dismiss (1.314958ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 918.147083

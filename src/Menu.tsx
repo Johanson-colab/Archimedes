@@ -245,6 +245,8 @@ export function MenuSurface({
       onClose();
       return;
     }
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("input, textarea, [contenteditable='true']") && event.key !== "Tab") return;
     if (role !== "menu" && role !== "listbox") return;
     if (event.key === "Tab") {
       onClose();
