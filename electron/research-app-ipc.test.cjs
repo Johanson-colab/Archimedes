@@ -11,20 +11,30 @@ test("App IPC resolves only the sender window's active workspace", async (t) => 
   const source = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
   const start = source.indexOf("  const researchAppWorkspace =");
   const end = source.indexOf('  ipcMain.handle("plugins:set-enabled"', start);
-  const handlers = new Map(), calls = [];
+  const handlers = new Map(), calls = [], dialogs = [];
+  let deletionOptions, response = 1;
   const runtime = Object.fromEntries(["list", "status", "start", "stop", "install", "pin", "remove"].map((method) => [method, (...args) => { calls.push({ method, args }); return method; }]));
-  new Function("fs", "BrowserWindow", "workspaceForWindow", "ipcMain", "researchAppRuntime", "createResearchAppSetup", "createAppAgent", "agentBackendConfig", "nativeAgent", "researchAppRuntimeOptions", "researchAppDelivery", "require", "runWindowAgent", "dialog", source.slice(start, end))(
-    fs, { fromWebContents: (sender) => sender }, (owner) => owner?.workspace,
+  new Function("fs", "BrowserWindow", "workspaceForWindow", "ipcMain", "researchAppRuntime", "createResearchAppSetup", "createAppAgent", "agentBackendConfig", "nativeAgent", "researchAppRuntimeOptions", "researchAppDelivery", "require", "runWindowAgent", "dialog", "windowIconPath", "app", source.slice(start, end))(
+    fs, { fromWebContents: (sender) => sender, getAllWindows: () => [{ workspace: root }] }, (owner) => owner?.workspace,
     { handle: (name, handler) => handlers.set(name, handler) }, runtime, () => ({ setup: (...args) => { calls.push({ method: 'setup', args }); return 'setup'; } }),
     () => ({ run: (...args) => { calls.push({ method: 'agent', args }); return 'agent'; } }), {}, {}, {}, undefined,
-    name => { if (name.includes('research-app-frontend')) return { createFrontend: () => ({ build: async () => ({ built: true }) }) }; if (name.includes('research-app-repair')) return { createAppRepair: () => async () => {} }; assert.match(name, /research-app-delivery/); return { createDelivery: () => ({ validate: (...args) => { calls.push({ method: 'validate', args }); return 'validate'; }, cancel: (...args) => { calls.push({ method: 'cancel-validation', args }); return 'cancel-validation'; }, restore: (...args) => { calls.push({ method: 'restore', args }); return 'restore'; } }) }; },
-    ({ run }) => run({}), { showMessageBox: async () => ({ response: 1 }) },
+    name => { if (name.includes('research-app-delete')) return { createAppDeletion: options => { deletionOptions = options; return { run: (_root, _id, task) => task(), deleteApp: (...args) => { calls.push({ method: 'delete', args }); return 'delete'; } }; } }; if (name.includes('research-app-frontend')) return { createFrontend: () => ({ build: async () => ({ built: true }) }) }; if (name.includes('research-app-repair')) return { createAppRepair: () => async () => {} }; assert.match(name, /research-app-delivery/); return { createDelivery: () => ({ validate: (...args) => { calls.push({ method: 'validate', args }); return 'validate'; }, cancel: (...args) => { calls.push({ method: 'cancel-validation', args }); return 'cancel-validation'; }, restore: (...args) => { calls.push({ method: 'restore', args }); return 'restore'; } }) }; },
+    ({ run }) => run({}), { showMessageBox: async (_owner, options) => { dialogs.push(options); return { response }; } }, () => '/brand/icon.png', { isPackaged: false },
   );
-  assert.equal(handlers.size, 12);
+  assert.equal(handlers.size, 13);
   for (const [name, handler] of handlers) {
     await assert.rejects(async () => handler({ sender: { workspace: root } }, { workspace: other, id: "test" }), /active workspace/);
     await assert.rejects(async () => handler({ sender: {} }, { workspace: root, id: "test" }), /active workspace/);
     assert.equal(await handler({ sender: { workspace: root } }, { workspace: root, id: "test", pinned: true }), name.split(":")[1]);
   }
   assert.ok(calls.every((call) => call.args[0] === root));
+  response = 0;
+  assert.equal(await deletionOptions.approve({ root, directory: '/project/research-apps/sample', name: 'Sample', language: 'en' }), false);
+  const confirmation = dialogs.at(-1);
+  assert.deepEqual(confirmation.buttons, ['Cancel', 'Move to Trash']);
+  assert.equal(confirmation.defaultId, 0); assert.equal(confirmation.cancelId, 0);
+  assert.equal(confirmation.icon, '/brand/icon.png');
+  response = 1;
+  assert.equal(await deletionOptions.approve({ root, directory: '/project/research-apps/sample', name: 'Sample', language: 'zh' }), true);
+  assert.deepEqual(dialogs.at(-1).buttons, ['取消', '移入废纸篓']);
 });
