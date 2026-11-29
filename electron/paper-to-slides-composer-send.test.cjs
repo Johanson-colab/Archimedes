@@ -77,7 +77,7 @@ async function composerHarness() {
     composerOwnerKey: ownerKey,
     readComposerDraft: key => drafts.get(key) ?? null,
     writeComposerDraft: (key, draft) => draft ? drafts.set(key, draft) : drafts.delete(key),
-    clearPendingAssistantDeltas: noop,
+    assistantStream: { clear: noop },
     initialMessages: [],
     threadOpenRequestRef: { current: 0 },
     activeThreadIdRef: { current: "previous-thread" },
