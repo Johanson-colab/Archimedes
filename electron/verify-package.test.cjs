@@ -34,3 +34,28 @@ for (const [platform, separator] of [["POSIX", "/"], ["Windows", "\\"]]) {
     assert.deepEqual(reads, ["package.json", parent]);
   });
 }
+
+test("allows the native onnxruntime backend to be omitted when the renderer uses browser WASM", () => {
+  const archive = "browser-wasm.asar";
+  const transformers = "node_modules/@huggingface/transformers/package.json";
+  const native = "node_modules/onnxruntime-node/package.json";
+  const manifest = new Map([
+    ["package.json", { version: "0.1.0", dependencies: { "@huggingface/transformers": "4.3.2" } }],
+    [transformers, { version: "4.3.2", dependencies: { "onnxruntime-node": "1.30.0" } }],
+  ]);
+  const asar = {
+    listPackage: () => [...manifest.keys()].map(name => "/" + name),
+    extractFile: (_file, name) => Buffer.from(JSON.stringify(manifest.get(name))),
+  };
+
+  const browserOnly = verify(archive, { asar, separator: "/" });
+  assert.equal(browserOnly.checked, 1);
+  assert.deepEqual(browserOnly.optionalMissing, [
+    "onnxruntime-node (required by @huggingface/transformers@4.3.2) (browser WASM runtime is used instead)",
+  ]);
+
+  manifest.set(native, { version: "1.30.0" });
+  const installed = verify(archive, { asar, separator: "/" });
+  assert.equal(installed.checked, 2);
+  assert.deepEqual(installed.optionalMissing, []);
+});

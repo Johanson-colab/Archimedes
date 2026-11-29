@@ -16,6 +16,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
+// @huggingface/transformers declares the Node native backend as a dependency,
+// but Archimedes runs its semantic worker in the renderer through ONNX Runtime
+// Web. electron-builder intentionally omits this native-only package.
+const browserOnlyDependencies = new Set(["@huggingface/transformers::onnxruntime-node"]);
+
 function normalize(p) {
   return p.split("\\").join("/").replace(/^\/+/, "").replace(/\/+$/, "");
 }
@@ -56,6 +61,11 @@ function verify(asarPath, { asar = require("@electron/asar"), separator = path.s
 
     if (!found) {
       const entry = `${name} (required by ${requiredBy})`;
+      const requiredByPackage = requiredBy.replace(/@[^@]+$/, "");
+      if (browserOnlyDependencies.has(`${requiredByPackage}::${name}`)) {
+        optionalMissing.push(`${entry} (browser WASM runtime is used instead)`);
+        return;
+      }
       if (optional) optionalMissing.push(entry);
       else failures.push(entry);
       return;
