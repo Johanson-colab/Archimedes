@@ -1,10 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, FileCode, LoaderCircle, Pin, PinOff, Play, RefreshCw, Square, Terminal, Trash, Check, Undo2 } from "lucide-react";
+import { ArrowLeft, FileCode, LoaderCircle, MoreHorizontal, PackageMinus, Pin, PinOff, Play, RefreshCw, Square, Terminal, Trash, Check, Undo2 } from "lucide-react";
 import { useUISettings } from "./i18n";
 import { researchAppCategories } from "./research-apps";
 import { researchAppContext } from "./research-app-context";
 import { StateView } from "./StateView";
+import { MenuItem, MenuSurface } from "./Menu";
 import "./research-app-runtime.css";
+
+function CreatedAppActions({ name, disabled, onDelete }: { name: string; disabled: boolean; onDelete: () => void }) {
+  const { t } = useUISettings();
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  return <>
+    <button ref={anchor} type="button" className="created-apps-action created-app-menu" disabled={disabled} aria-label={`${t("App actions")}: ${name}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}><MoreHorizontal size={16} /></button>
+    <MenuSurface open={open} onClose={() => setOpen(false)} anchorRef={anchor} placement="bottom-end" minWidth={180} ariaLabel={t("App actions")}>
+      <MenuItem danger icon={<Trash size={14} />} disabled={disabled} onClick={() => { setOpen(false); onDelete(); }}>{t("Delete app…")}</MenuItem>
+    </MenuSurface>
+  </>;
+}
 
 export default function ResearchAppsView({ bridge, workspace, apps, appId, onRefresh, onOpen, onBack }: {
   bridge: ResearchDeskBridge;
@@ -19,6 +32,7 @@ export default function ResearchAppsView({ bridge, workspace, apps, appId, onRef
   const app = apps.find((item) => item.id === appId);
   const [runtime, setRuntime] = useState<ResearchAppRuntimeStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState("");
   const [settingUp, setSettingUp] = useState(false);
   const [repairBackend, setRepairBackend] = useState("codex");
   const deliveryBusy = ["preparing", "checking", "repairing"].includes(app?.delivery?.status || "");
@@ -31,6 +45,19 @@ export default function ResearchAppsView({ bridge, workspace, apps, appId, onRef
   const attempted = useRef("");
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { setRuntime(app ?? null); }, [app?.id, app?.status, app?.url, app?.error]);
+  const deleteApp = useCallback(async (id: string) => {
+    if (busy || deletingId) return;
+    setBusy(true); setDeletingId(id); setError("");
+    try {
+      const result = await bridge.deleteResearchApp(workspace, id, language);
+      if (result.deleted && alive.current) {
+        onRefresh();
+        if (id === appId) { setRuntime(null); onBack(); }
+      }
+    } catch (reason) {
+      if (alive.current) setError(t(String(reason).replace(/^Error invoking remote method '[^']+':\s*/, "").replace(/^Error:\s*/, "")));
+    } finally { if (alive.current) { setBusy(false); setDeletingId(""); } }
+  }, [appId, bridge, busy, deletingId, language, onBack, onRefresh, t, workspace]);
   const action = useCallback(async (operation: "start" | "stop" | "setup" | "install" | "pin" | "remove" | "validate" | "repair" | "restore" | "cancel-validation") => {
     if (!app) return;
     setBusy(true); setError("");
@@ -95,11 +122,14 @@ export default function ResearchAppsView({ bridge, workspace, apps, appId, onRef
   }, [state?.url, state?.status, appId, agentsKey, bridge, workspace, language]);
   if (!appId) return <section className="created-apps-view">
     <header className="created-apps-heading"><div><p>{t("CREATE / YOUR WORKSPACE")}</p><h1>{t("Created Research Apps")}</h1><span>{t("Preview an app, then choose whether to install and pin it.")}</span></div><button className="created-apps-action" onClick={onRefresh}><RefreshCw size={14} />{t("Refresh")}</button></header>
-    {!apps.length ? <StateView icon={<FileCode size={24} />} title={t("No Research Apps yet")} description={t("Ask Create to save an app with research-app.json inside research-apps/<app-id>. Refresh here when it is ready.")} /> : <div className="created-apps-list">{apps.map((item) => <button key={item.id} className="created-app-card" onClick={() => onOpen(item.id)}>
-      <span className="created-app-card-category">{t(researchAppCategories.find((category) => category.id === item.category)?.label ?? "Research Apps")}</span>
+    {error && <p className="research-app-error" role="alert">{error}</p>}
+    {!apps.length ? <StateView icon={<FileCode size={24} />} title={t("No Research Apps yet")} description={t("Ask Create to save an app with research-app.json inside research-apps/<app-id>. Refresh here when it is ready.")} /> : <div className="created-apps-list">{apps.map((item) => <article key={item.id} className="created-app-card" aria-busy={deletingId === item.id}>
+      <div className="created-app-card-heading"><span className="created-app-card-category">{t(researchAppCategories.find((category) => category.id === item.category)?.label ?? "Research Apps")}</span><CreatedAppActions name={item.name} disabled={busy || ["preparing", "checking", "repairing"].includes(item.delivery?.status || "")} onDelete={() => void deleteApp(item.id)} /></div>
+      <button type="button" className="created-app-card-open" disabled={Boolean(deletingId)} onClick={() => onOpen(item.id)}>
       <strong>{item.name}</strong><span>{item.description || item.error}</span>
       <footer><span>{t(item.status === "running" ? "Running" : item.delivery?.status === "ready" ? "Verified" : item.delivery?.status === "needs-configuration" ? "Needs configuration" : ["preparing", "checking", "repairing"].includes(item.delivery?.status || "") ? "Validating…" : item.delivery?.status === "failed" ? "Validation failed" : "Draft")}</span>{item.pinned && <Pin size={13} />}<span>{t("Open preview")} →</span></footer>
-    </button>)}</div>}
+      </button>
+    </article>)}</div>}
   </section>;
   return <section className="research-app-host">
     <header className="research-app-toolbar">
@@ -110,7 +140,8 @@ export default function ResearchAppsView({ bridge, workspace, apps, appId, onRef
         <button className="created-apps-action" onClick={() => setLogsOpen((value) => !value)} aria-pressed={logsOpen}><Terminal size={14} />{t("Logs")}</button>
         {state?.status === "running" && <button className="created-apps-action" onClick={() => setFrameVersion((value) => value + 1)}><RefreshCw size={14} />{t("Reload preview")}</button>}
         {state?.status === "running" || state?.status === "starting" ? <button className="created-apps-action" onClick={() => void action("stop")}><Square size={13} />{t("Stop app")}</button> : !app?.needsSetup && <button className="created-apps-action" disabled={busy || deliveryBusy || !app || (app.installed && !verified) || app.needsBuild || app.status === "invalid"} onClick={() => void action("start")}><Play size={13} />{t("Start preview")}</button>}
-        {app?.installed ? <><button className="created-apps-action" disabled={busy} onClick={() => void action("pin")}>{app.pinned ? <PinOff size={14} /> : <Pin size={14} />}{t(app.pinned ? "Unpin app" : "Pin app")}</button><button className="created-apps-action" disabled={busy} onClick={() => void action("remove")} title={t("Uninstall app; keep its files")} aria-label={t("Uninstall app; keep its files")}><Trash size={14} /></button></> : <button className="created-apps-action primary" disabled={busy || deliveryBusy || !verified || !app || app.needsSetup || app.needsBuild || app.status === "invalid"} onClick={() => void action("install")}><Pin size={14} />{t("Install and pin")}</button>}
+        {app?.installed ? <><button className="created-apps-action" disabled={busy} onClick={() => void action("pin")}>{app.pinned ? <PinOff size={14} /> : <Pin size={14} />}{t(app.pinned ? "Unpin app" : "Pin app")}</button><button className="created-apps-action" disabled={busy || deliveryBusy} onClick={() => void action("remove")} title={t("Uninstall app; keep its files")} aria-label={t("Uninstall app; keep its files")}><PackageMinus size={14} /></button></> : <button className="created-apps-action primary" disabled={busy || deliveryBusy || !verified || !app || app.needsSetup || app.needsBuild || app.status === "invalid"} onClick={() => void action("install")}><Pin size={14} />{t("Install and pin")}</button>}
+        <button className="created-apps-action" disabled={busy || deliveryBusy || !app} onClick={() => app && void deleteApp(app.id)} title={t("Move app and its local data to Trash")} aria-label={t("Delete app…")}><Trash size={14} />{t(deletingId ? "Deleting…" : "Delete app…")}</button>
       </div>
     </header>
     <div className="research-app-validation" role="region" aria-label={t("App validation")}>
