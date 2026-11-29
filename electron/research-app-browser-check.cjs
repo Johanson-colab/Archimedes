@@ -94,8 +94,19 @@ async function checkBrowser({ url, steps, signal, runAgent, theme = "paper", tok
       await new Promise(resolve => setTimeout(resolve, 100));
       trace('checking errors and layout');
       const overflow = await frame.executeJavaScript('document.documentElement.scrollWidth > innerWidth + 2');
-      const observations = await frame.executeJavaScript('({theme: document.documentElement.dataset.theme, background: getComputedStyle(document.body).backgroundColor, hasHostBridge: typeof window.researchDesk !== \"undefined\"})');
       const expectedBackground = await window.webContents.executeJavaScript('getComputedStyle(document.body).backgroundColor');
+      // The iframe receives its host theme asynchronously. Fast CI machines can
+      // finish the acceptance steps before that message applies data-theme and
+      // the token variables, so wait for the rendered theme instead of sampling
+      // the initial paper background and reporting a false charcoal mismatch.
+      const themeDeadline = Date.now() + 5000;
+      let observations;
+      do {
+        observations = await frame.executeJavaScript('({theme: document.documentElement.dataset.theme, background: getComputedStyle(document.body).backgroundColor, hasHostBridge: typeof window.researchDesk !== \"undefined\"})');
+        if (observations.theme === theme && observations.background === expectedBackground) break;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      } while (Date.now() < themeDeadline);
+      if (researchApp?.frontend && observations.theme !== theme) errors.push('App did not apply the requested Archimedes theme.');
       if (researchApp?.frontend && observations.background !== expectedBackground) errors.push('App background does not match the Archimedes host theme. Use --surface-ground.');
       if (overflow) errors.push('Page overflows its acceptance viewport.');
       if (errors.length) throw new Error(errors.slice(0, 5).join(' '));
