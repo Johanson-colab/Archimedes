@@ -1,4 +1,6 @@
-const { app, BrowserWindow, Menu, ipcMain: electronIpcMain, dialog, nativeTheme, net, protocol, clipboard, shell, session, safeStorage, systemPreferences, Notification } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain: electronIpcMain, dialog: electronDialog, nativeTheme, net, protocol, clipboard, shell, session, safeStorage, systemPreferences, Notification } = require("electron");
+const { windowIconPath, configureAppIcon, configureWindowIcon, createAppDialog } = require("./app-icons.cjs");
+const dialog = createAppDialog(app, electronDialog);
 const { installMainWindowLinks } = require("./main-window-links.cjs");
 const { createResearchAppRuntime } = require("./research-app-runtime.cjs");
 const { createSetup: createResearchAppSetup } = require("./research-app-setup.cjs");
@@ -27,7 +29,6 @@ const { randomUUID } = require("node:crypto");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
-const { windowIconPath, configureAppIcon, configureWindowIcon } = require("./app-icons.cjs");
 const { pathToFileURL } = require("node:url");
 const pty = require("node-pty");
 const agent = require("./agent.cjs");
@@ -945,7 +946,10 @@ app.whenReady().then(async () => {
     });
     return result.response === 1;
   } });
-  ipcMain.handle("research-apps:setup", (event, input = {}) => researchAppSetup.setup(researchAppWorkspace(event, input), input.id));
+  ipcMain.handle("research-apps:setup", (event, input = {}) => {
+    const workspace = researchAppWorkspace(event, input);
+    return appDeletion.run(workspace, input.id, () => researchAppSetup.setup(workspace, input.id));
+  });
   const appAgentOptions = {
     runtime: researchAppRuntime, getConfig: () => agentBackendConfig.get(), runNative: nativeAgent.runNative,
     approve: async ({ app: researchApp, backend, prompt }) => {
@@ -996,21 +1000,47 @@ app.whenReady().then(async () => {
     }),
   });
   researchAppDelivery = appDelivery;
+  const appDeletion = require("./research-app-delete.cjs").createAppDeletion({
+    runtime: researchAppRuntime, trash: directory => shell.trashItem(directory), changed: researchAppRuntimeOptions.changed,
+    approve: async researchApp => {
+      const owner = BrowserWindow.getAllWindows().find(window => workspaceForWindow(window) === researchApp.root);
+      if (!owner) return false;
+      const zh = researchApp.language === "zh";
+      const answer = await dialog.showMessageBox(owner, {
+        icon: windowIconPath(process.platform, app.isPackaged ? process.resourcesPath : undefined),
+        type: "question", title: zh ? "删除科研应用" : "Delete Research App", message: zh ? `将 ${researchApp.name} 移入废纸篓？` : `Move ${researchApp.name} to Trash?`,
+        detail: `${researchApp.directory}\n\n${zh ? "这会停止应用，并将其从已创建应用和侧栏移除。代码、本地数据、依赖和验收历史会一起放入恢复包并移入废纸篓。应用外的文件和共享 Environment 密钥会保留。恢复说明包含在恢复包中。" : "This stops the App and removes it from Created Research Apps and the sidebar. Its code, local data, dependencies and validation history move to Trash together in a recovery bundle. Files outside this App and shared Environment keys are kept. Restore instructions are included in the bundle."}`,
+        buttons: zh ? ["取消", "移入废纸篓"] : ["Cancel", "Move to Trash"], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      return answer.response === 1;
+    },
+  });
+  ipcMain.handle("research-apps:delete", (event, input = {}) => appDeletion.deleteApp(researchAppWorkspace(event, input), input.id, { language: input.language === "zh" ? "zh" : "en" }));
   ipcMain.handle("research-apps:validate", (event, input = {}) => {
     if (input.backend !== undefined && !["codex", "claude", "opencode"].includes(input.backend)) throw new Error("Unsupported repair backend.");
-    return runWindowAgent({ sender: event.sender, run: ({ externalSignal }) => appDelivery.validate(researchAppWorkspace(event, input), input.id, { repairBackend: input.backend, signal: externalSignal }) });
+    const workspace = researchAppWorkspace(event, input);
+    return appDeletion.run(workspace, input.id, () => runWindowAgent({ sender: event.sender, run: ({ externalSignal }) => appDelivery.validate(workspace, input.id, { repairBackend: input.backend, signal: externalSignal }) }));
   });
   ipcMain.handle("research-apps:cancel-validation", (event, input = {}) => appDelivery.cancel(researchAppWorkspace(event, input), input.id));
   ipcMain.handle("research-apps:restore", async (event, input = {}) => {
     const workspace = researchAppWorkspace(event, input);
-    const owner = BrowserWindow.fromWebContents(event.sender);
-    const answer = await dialog.showMessageBox(owner, { type: "question", title: "Restore verified App", message: "Restore the last verified source?", detail: "The current source will be retained in a recovery folder. Local data and the Python environment are preserved.", buttons: ["Cancel", "Restore"], defaultId: 0, cancelId: 0 });
-    if (answer.response !== 1) throw new Error("App restore was cancelled.");
-    return appDelivery.restore(workspace, input.id);
+    return appDeletion.run(workspace, input.id, async () => {
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      const answer = await dialog.showMessageBox(owner, { type: "question", title: "Restore verified App", message: "Restore the last verified source?", detail: "The current source will be retained in a recovery folder. Local data and the Python environment are preserved.", buttons: ["Cancel", "Restore"], defaultId: 0, cancelId: 0 });
+      if (answer.response !== 1) throw new Error("App restore was cancelled.");
+      return appDelivery.restore(workspace, input.id);
+    });
   });
-  ipcMain.handle("research-apps:agent", (event, input = {}) => appAgent.run(researchAppWorkspace(event, input), input.id, input));
+  ipcMain.handle("research-apps:agent", (event, input = {}) => {
+    const workspace = researchAppWorkspace(event, input);
+    return appDeletion.run(workspace, input.id, () => appAgent.run(workspace, input.id, input));
+  });
   for (const operation of ["list", "status", "start", "stop", "install", "pin", "remove"]) {
-    ipcMain.handle(`research-apps:${operation}`, (event, input = {}) => researchAppRuntime[operation](researchAppWorkspace(event, input), input.id, input.pinned));
+    ipcMain.handle(`research-apps:${operation}`, (event, input = {}) => {
+      const workspace = researchAppWorkspace(event, input);
+      const execute = () => researchAppRuntime[operation](workspace, input.id, input.pinned);
+      return ["list", "status"].includes(operation) ? execute() : appDeletion.run(workspace, input.id, execute);
+    });
   }
   ipcMain.handle("plugins:set-enabled", (_event, input = {}) => sidebarPlugins.setEnabled(String(input?.id || ""), Boolean(input?.enabled)));
   ipcMain.handle("plugins:remove", (_event, input = {}) => sidebarPlugins.removePlugin(String(input?.id || "")));

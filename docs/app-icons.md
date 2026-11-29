@@ -128,3 +128,35 @@ strict post-change validation always requires matching icon pixels and metadata.
 Tracking: [Issue #300](https://github.com/Johanson-colab/Archimedes/issues/300).
 Approval: [core-team scope confirmation](https://github.com/Johanson-colab/Archimedes/issues/300#issuecomment-6819581275).
 Extended packaging approval: [explicit superseding approval](https://github.com/Johanson-colab/Archimedes/issues/300#issuecomment-6820240564).
+
+## Native confirmation dialogs
+
+Native message boxes explicitly use the existing platform icon via
+`createAppDialog`. Setting the Dock or BrowserWindow icon alone does not replace
+the default Electron artwork in macOS development alerts. This covers Research
+App installation, execution, dependency setup, build, Agent approvals and restore,
+as well as other message boxes using the main-process dialog facade. An explicit
+dialog-specific icon still takes precedence. File pickers and approval choices
+are unchanged. Packaged paths resolve to the existing `resources/icons` assets.
+
+On macOS, reproduce both states using an isolated profile and fixture window:
+
+```sh
+npx --no-install electron scripts/check-native-dialog-icons.cjs docs/assets/native-dialog-icons
+```
+
+The script captures the same native installation dialog before and after the
+icon override and aborts both dialogs with Cancel. It never installs or runs a
+Research App. Screen capture must be available to the invoking terminal.
+
+| Before | After |
+| --- | --- |
+| ![Default Electron icon](assets/native-dialog-icons/before.png) | ![Archimedes icon](assets/native-dialog-icons/after.png) |
+
+Native visual verification was performed on macOS. Windows and Linux retain the
+existing platform asset selection but were not visually checked in this audit.
+
+Validation for the dialog correction: 22 focused tests passed; lint, production
+build and theme checks passed. Full suite: 1,687 passed, 7 skipped, 1 failed out
+of 1,695 tests. The failure is the previously observed local LaTeX template test
+with missing `phvr7t.tfm`; it is unrelated to dialog icons.
