@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld("researchDesk", {
   installResearchApp: (workspace, id) => ipcRenderer.invoke("research-apps:install", { workspace, id, pinned: true }),
   pinResearchApp: (workspace, id, pinned) => ipcRenderer.invoke("research-apps:pin", { workspace, id, pinned }),
   removeResearchApp: (workspace, id) => ipcRenderer.invoke("research-apps:remove", { workspace, id }),
+  deleteResearchApp: (workspace, id, language) => ipcRenderer.invoke("research-apps:delete", { workspace, id, language }),
   onResearchAppsChanged: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on("research-apps:changed", listener);

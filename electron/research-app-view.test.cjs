@@ -5,20 +5,21 @@ const path = require("node:path");
 const { JSDOM } = require("jsdom");
 let React, createRoot, View, dom;
 before(async () => {
-  dom = new JSDOM('<div id="root"></div>', { url: "http://localhost:5173/" });
-  for (const key of ["window", "document", "HTMLElement", "Node", "MutationObserver"]) global[key] = dom.window[key];
+  dom = new JSDOM('<div id="root"></div>', { url: "http://localhost:5173/", pretendToBeVisual: true });
+  for (const key of ["window", "document", "HTMLElement", "Node", "MutationObserver", "requestAnimationFrame", "cancelAnimationFrame"]) global[key] = dom.window[key];
+  global.ResizeObserver = class { observe() {} disconnect() {} };
   global.IS_REACT_ACT_ENVIRONMENT = true;
   React = require("react"); ({ createRoot } = require("react-dom/client"));
-  const scope = { researchAppContext: () => ({ type: "archimedes:context", theme: document.documentElement.dataset.theme || "paper", tokens: {}, language: "en" }), React, ...React, ...require("lucide-react"), useUISettings: () => ({ t: (value) => value }), researchAppCategories: [{ id: "analysis", label: "Analysis & visualization" }] };
+  const scope = { createPortal: require('react-dom').createPortal, researchAppContext: () => ({ type: "archimedes:context", theme: document.documentElement.dataset.theme || "paper", tokens: {}, language: "en" }), React, ...React, ...require("lucide-react"), useUISettings: () => ({ t: (value) => value, language: 'en' }), researchAppCategories: [{ id: "analysis", label: "Analysis & visualization" }] };
   const { transformWithOxc } = await import("vite");
-  for (const [name, exports] of [["StateView", "StateView"], ["ResearchAppsView", "ResearchAppsView"]]) {
-    const source = fs.readFileSync(path.join(__dirname, `../src/${name}.tsx`), "utf8").replace(/^import .*?;\r?\n/gm, "").replace(/export default function/g, "function").replace(/export function/g, "function");
+  for (const [name, exports] of [["Menu", "MenuSurface, MenuItem"], ["StateView", "StateView"], ["ResearchAppsView", "ResearchAppsView"]]) {
+    const source = fs.readFileSync(path.join(__dirname, `../src/${name}.tsx`), "utf8").replace(/^import[\s\S]*?;\r?\n/gm, "").replace(/export default function/g, "function").replace(/export function/g, "function");
     const { code } = await transformWithOxc(source, `${name}.tsx`, { jsx: { runtime: "classic" } });
     Object.assign(scope, new Function(...Object.keys(scope), `${code.replace(/^export \{\};?$/gm, "")}\nreturn {${exports}};`)(...Object.values(scope)));
   }
   View = scope.ResearchAppsView;
 });
-after(() => { dom.window.close(); for (const key of ["window", "document", "HTMLElement", "Node", "MutationObserver", "IS_REACT_ACT_ENVIRONMENT"]) delete global[key]; });
+after(() => { dom.window.close(); for (const key of ["window", "document", "HTMLElement", "Node", "MutationObserver", "requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver", "IS_REACT_ACT_ENVIRONMENT"]) delete global[key]; });
 const draft = { delivery: { status: "ready", canRestore: false }, id: "sample", name: "Sample App", category: "analysis", status: "stopped", installed: false, pinned: false, logs: "", error: "", url: null };
 function button(text) { return [...document.querySelectorAll("button")].find((element) => element.textContent === text); }
 test("workspace Apps are visible as drafts without implicit execution", async () => {
@@ -27,7 +28,7 @@ test("workspace Apps are visible as drafts without implicit execution", async ()
   await React.act(async () => root.render(React.createElement(View, { workspace: "/project", apps: [{ ...draft, delivery: undefined }], bridge: {}, onOpen: (id) => opened.push(id), onRefresh: () => {}, onBack: () => {} })));
   assert.match(document.body.textContent, /Created Research Apps/);
   assert.match(document.body.textContent, /Draft/);
-  await React.act(async () => document.querySelector(".created-app-card").click());
+  await React.act(async () => document.querySelector(".created-app-card-open").click());
   assert.deepEqual(opened, ["sample"]);
   await React.act(async () => root.unmount());
 });
@@ -163,4 +164,35 @@ test('all running Apps receive live theme context, including Apps without Agent 
   await React.act(async () => { document.documentElement.dataset.theme = 'charcoal'; await Promise.resolve(); });
   assert.equal(messages.at(-1).data.theme, 'charcoal'); assert.equal(messages.at(-1).origin, 'http://127.0.0.1:34567');
   await React.act(async () => root.unmount()); delete document.documentElement.dataset.theme;
+});
+
+test('card menu requests host deletion without opening the App; Cancel leaves the list intact', async () => {
+  const root = createRoot(document.getElementById('root')), calls = [];
+  let deleted = false, refreshes = 0;
+  const props = { workspace: '/project', apps: [draft], bridge: { deleteResearchApp: async (...args) => { calls.push(args); return { deleted }; } }, onOpen: () => assert.fail('menu must not open preview'), onBack: () => {}, onRefresh: () => { refreshes++; } };
+  await React.act(async () => root.render(React.createElement(View, props)));
+  assert.equal(document.querySelector('button button'), null);
+  await React.act(async () => document.querySelector('[aria-haspopup="menu"]').click());
+  await React.act(async () => button('Delete app…').click());
+  assert.deepEqual(calls, [['/project', 'sample', 'en']]); assert.equal(refreshes, 0);
+  assert.ok(document.querySelector('.created-app-card'));
+  deleted = true;
+  await React.act(async () => document.querySelector('[aria-haspopup="menu"]').click());
+  await React.act(async () => button('Delete app…').click());
+  assert.equal(refreshes, 1);
+  await React.act(async () => root.unmount());
+});
+
+test('detail deletion returns to the list only after success, while failure stays visible and retryable', async () => {
+  const root = createRoot(document.getElementById('root'));
+  let fail = true, backs = 0, refreshes = 0;
+  const props = { workspace: '/project', appId: 'sample', apps: [draft], bridge: { deleteResearchApp: async () => { if (fail) throw new Error('Trash unavailable'); return { deleted: true }; } }, onOpen: () => {}, onBack: () => { backs++; }, onRefresh: () => { refreshes++; } };
+  await React.act(async () => root.render(React.createElement(View, props)));
+  await React.act(async () => button('Delete app…').click());
+  assert.equal(backs, 0); assert.match(document.querySelector('[role="alert"]').textContent, /Trash unavailable/);
+  assert.equal(button('Delete app…').disabled, false);
+  fail = false;
+  await React.act(async () => button('Delete app…').click());
+  assert.equal(backs, 1); assert.equal(refreshes, 1);
+  await React.act(async () => root.unmount());
 });
