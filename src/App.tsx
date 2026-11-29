@@ -1239,6 +1239,7 @@ const previewBridge = {
   installResearchApp: async () => [],
   pinResearchApp: async () => [],
   removeResearchApp: async () => [],
+  deleteResearchApp: async () => { throw new Error("Deleting Research Apps requires the desktop app."); },
   listSidebarPlugins: async () => [],
   setSidebarPluginEnabled: async () => [],
   removeSidebarPlugin: async () => [],
