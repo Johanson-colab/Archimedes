@@ -38,6 +38,7 @@ interface ResearchDeskBridge {
     installResearchApp: (workspace: string, id: string) => Promise<GeneratedResearchApp[]>;
     pinResearchApp: (workspace: string, id: string, pinned: boolean) => Promise<GeneratedResearchApp[]>;
     removeResearchApp: (workspace: string, id: string) => Promise<GeneratedResearchApp[]>;
+    deleteResearchApp: (workspace: string, id: string, language?: "en" | "zh") => Promise<{ deleted: boolean }>;
     onResearchAppsChanged?: (callback: (event: { workspace: string }) => void) => () => void;
     platform?: string;
     getInitialWorkspace: () => Promise<string | null>;
