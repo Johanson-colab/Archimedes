@@ -1,4 +1,6 @@
-const { app, BrowserWindow, Menu, ipcMain: electronIpcMain, dialog, nativeTheme, net, protocol, clipboard, shell, session, safeStorage, systemPreferences, Notification } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain: electronIpcMain, dialog: electronDialog, nativeTheme, net, protocol, clipboard, shell, session, safeStorage, systemPreferences, Notification } = require("electron");
+const { windowIconPath, configureAppIcon, configureWindowIcon, createAppDialog } = require("./app-icons.cjs");
+const dialog = createAppDialog(app, electronDialog);
 const { installMainWindowLinks } = require("./main-window-links.cjs");
 const { createResearchAppRuntime } = require("./research-app-runtime.cjs");
 const { createSetup: createResearchAppSetup } = require("./research-app-setup.cjs");
@@ -27,7 +29,6 @@ const { randomUUID } = require("node:crypto");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
-const { windowIconPath, configureAppIcon, configureWindowIcon } = require("./app-icons.cjs");
 const { pathToFileURL } = require("node:url");
 const pty = require("node-pty");
 const agent = require("./agent.cjs");
