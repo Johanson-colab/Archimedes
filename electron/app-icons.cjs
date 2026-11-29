@@ -13,6 +13,19 @@ function configureAppIcon(app, platform = process.platform, resourcesPath = app.
   }
 }
 
+function createAppDialog(app, dialog) {
+  return {
+    ...dialog,
+    showMessageBox(...args) {
+      const index = args.length === 1 ? 0 : 1;
+      // Dock/window branding does not change NSAlert's default development icon.
+      // Keep both Electron overloads and every approval option intact.
+      args[index] = { icon: windowIconPath(process.platform, app.isPackaged ? process.resourcesPath : undefined), ...args[index] };
+      return dialog.showMessageBox(...args);
+    },
+  };
+}
+
 function quoteWindowsArgument(value) {
   return `"${String(value).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
 }
@@ -32,4 +45,4 @@ function configureWindowIcon(app, window, platform = process.platform, executabl
   });
 }
 
-module.exports = { windowIconPath, configureAppIcon, configureWindowIcon };
+module.exports = { windowIconPath, configureAppIcon, configureWindowIcon, createAppDialog };
