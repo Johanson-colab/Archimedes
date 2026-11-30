@@ -1,0 +1,16 @@
+[
+  {
+    "backend": "codex",
+    "template": "dark",
+    "pptx": true,
+    "pdf": true,
+    "images": 2
+  },
+  {
+    "backend": "claude",
+    "template": "light",
+    "pptx": true,
+    "pdf": true,
+    "images": 2
+  }
+]

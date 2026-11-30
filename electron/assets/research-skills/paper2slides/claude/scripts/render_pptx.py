@@ -230,7 +230,7 @@ buildIconCache()
 
 
 def _need_node() -> None:
-    if shutil.which("node") is None:
+    if not (os.environ.get("ARCHIMEDES_SLIDES_NODE") or shutil.which("node")):
         raise SystemExit(
             "node not found in PATH. Install Node.js 20+ and "
             "`sudo npm install -g pptxgenjs react-icons react react-dom sharp` "
@@ -239,6 +239,8 @@ def _need_node() -> None:
 
 def _resolve_node_path() -> str | None:
     """Let node be able to require('pptxgenjs'). Prefer the global npm root, then the NODE_PATH environment variable."""
+    if os.environ.get("NODE_PATH"):
+        return os.environ["NODE_PATH"]
     try:
         out = subprocess.run(["npm", "root", "-g"],
                              capture_output=True, text=True, check=True)
@@ -299,6 +301,10 @@ def render(spec_path: Path, out_path: Path,
     spec_path = spec_path.resolve()
     out_path = out_path.resolve()
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    if os.environ.get("ARCHIMEDES_SLIDES_TEMPLATE"):
+        from scripts.render_template import render_template
+        return render_template(spec_path, out_path, os.environ["ARCHIMEDES_SLIDES_TEMPLATE"], os.environ["ARCHIMEDES_SLIDES_CATALOG"], validate_only=dry_run)
+
 
     workdir = spec_path.parent
 
@@ -326,7 +332,7 @@ def render(spec_path: Path, out_path: Path,
         env["NODE_PATH"] = np
 
     proc = subprocess.run(
-        ["node", str(build_js), str(build_spec), str(workdir), str(out_path)],
+        [os.environ.get("ARCHIMEDES_SLIDES_NODE", "node"), str(build_js), str(build_spec), str(workdir), str(out_path)],
         capture_output=True, text=True, env=env,
     )
     if proc.returncode != 0:

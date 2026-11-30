@@ -1463,7 +1463,7 @@ async function runAgent(options) {
   finally { captured.release(); }
 }
 
-async function runAgentInStore({ prompt, workspace, threadId, projectId, workspaceId, visibility = "project", mode = "standard", researchSkill, mineruToken, reasoningEffort = "medium", contextLength = "standard", contextItems = [], capabilities, origin, title, emit = () => {}, browser, transient = false, externalBackend = null, externalSignal, toolRegistry = defaultToolRegistry, autoBuildGraph = true, remoteServer = null, dataStore }) {
+async function runAgentInStore({ prompt, workspace, threadId, projectId, workspaceId, visibility = "project", mode = "standard", researchSkill, slidesTemplate, mineruToken, reasoningEffort = "medium", contextLength = "standard", contextItems = [], capabilities, origin, title, emit = () => {}, browser, transient = false, externalBackend = null, externalSignal, toolRegistry = defaultToolRegistry, autoBuildGraph = true, remoteServer = null, dataStore }) {
   const store = dataStore;
   if (externalBackend && (transient || origin !== "research" || capabilities?.write !== "ask" || capabilities?.command !== "ask")) throw new Error("The native backend is available only for main Work conversations with an approval surface.");
   const transientThread = {
@@ -1620,7 +1620,7 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
         } catch { /* Do not block a native conversation if its graph is unavailable. */ }
       }
       const nativeResponse = await runNative({
-        config: externalBackend, workspace, thread: store.getResearchThread(thread.id), turn, contextItems, researchSkill, mineruToken, runtimeId,
+        config: externalBackend, workspace, thread: store.getResearchThread(thread.id), turn, contextItems, researchSkill, slidesTemplate, mineruToken, runtimeId,
         experimentBridgeInstructions, experimentDynamicTools, invokeExperimentTool: liveNativeAllowed ? invokeExperimentTool : null,
         signal: controller.signal, emit: emitTurn, recordEvent, bindings: store.nativeAgentBindings(thread.id),
         approve: approveNative,
