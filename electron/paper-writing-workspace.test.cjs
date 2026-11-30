@@ -7,6 +7,12 @@ const { JSDOM } = require("jsdom");
 
 let dom, React, createRoot, Writing;
 const proactiveSignals = [];
+const projectScans = new Set();
+async function actWithScans(render) {
+  await React.act(render);
+  while (projectScans.size) await React.act(async () => { await Promise.all(projectScans); });
+}
+
 before(async () => {
   dom = new JSDOM('<!doctype html><div id="root"></div>', { url: "http://localhost", pretendToBeVisual: true });
   dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
@@ -61,7 +67,12 @@ async function fixture(t, overrides = {}) {
   const preview = (root, name) => ({ name: path.basename(name), path: name, kind: "text", size: 100, modifiedAt: "now", content: fs.readFileSync(path.join(root, name), "utf8") });
   let progress;
   const bridge = {
-    listLatexProjects: async root => overrides.listProjects ? overrides.listProjects(root) : require("./latex-workspace.cjs").listLatexProjects(root),
+    listLatexProjects: async root => {
+      if (overrides.listProjects) return overrides.listProjects(root);
+      const request = require("./latex-workspace.cjs").listLatexProjects(root);
+      projectScans.add(request);
+      try { return await request; } finally { projectScans.delete(request); }
+    },
     listWorkspaceFiles: async (root, parent) => require("./workspace-files.cjs").listWorkspaceDirectory(root, parent),
     createLatexFile: async (root, name) => require("./latex-workspace.cjs").createLatexFile(root, name),
     createLatexDirectory: async (root, name) => require("./latex-workspace.cjs").createLatexDirectory(root, name),
@@ -76,10 +87,12 @@ async function fixture(t, overrides = {}) {
       compiles.push({ root, name, requestId });
       return overrides.compile ? overrides.compile(root, name, requestId) : { ok: true, diagnostics: [], log: "fake build", duration_ms: 1 };
     },
+    readManuscriptSnapshot: async (root, manifestPath) => overrides.readManuscriptSnapshot
+      ? overrides.readManuscriptSnapshot(root, manifestPath) : { current: true },
     onLatexCompileProgress: callback => { progress = callback; return () => { progress = undefined; }; },
   };
   let reactRoot = createRoot(document.getElementById("root"));
-  const render = (workspace, token = 1, filePath = "paper/main.tex", active = true) => React.act(async () => reactRoot.render(React.createElement(Writing, {
+  const render = (workspace, token = 1, filePath = "paper/main.tex", active = true) => actWithScans(async () => reactRoot.render(React.createElement(Writing, {
     bridge, workspace, projectId: overrides.projectId || (workspace === a ? "a" : "b"), threadId: workspace === a ? "thread-a" : "thread-b", openRequest: token === null ? null : { path: filePath, token }, onRefresh() {}, onAskAI() {}, active,
   })));
   t.after(async () => { await React.act(async () => reactRoot.unmount()); fs.rmSync(directory, { recursive: true, force: true }); });
@@ -267,7 +280,8 @@ test("the actual preload preserves compile ownership and rejects writing over ne
   const sender = { isDestroyed: () => false, send: (channel, payload) => listeners.get(channel)?.({}, payload) };
   vm.runInNewContext(main.slice(writeBegin, writeEnd) + main.slice(begin, end), {
     ipcMain: { handle: (name, callback) => handlers.set(name, callback) }, resolveWorkspace: root => root,
-    workspaceFiles: require("./workspace-files.cjs"),
+    workspaceFiles: require("./workspace-files.cjs"), latexCompiles: new Map(), AbortController,
+    latexWorkspace: { findLocalLatexCompiler: () => "" },
     managedPaperCompiler: async (root, name, progress) => { compilerCalls.push({ root, name }); progress("Compiling", "Fake compiler output"); return { ok: false, diagnostics: [], log: "fake" }; },
   });
   const ipcRenderer = {
@@ -312,7 +326,7 @@ test('Writing opens existing manuscripts before templates and restores the chose
   assert.equal(document.querySelector('.latex-editor-textarea'), null, 'multiple manuscripts do not cause a guessed auto-open');
   const open = [...document.querySelectorAll('.paper-existing-projects button')].find(button => button.querySelector('small')?.textContent === 'paper/alternate.tex');
   assert.ok(open);
-  await React.act(async () => open.click());
+  await actWithScans(async () => open.click());
   await autoCompileOff();
   assert.match(document.querySelector('.latex-editor-textarea').value, /Explicit alternate main/);
   const main = document.querySelector('.paper-main-document select');
@@ -429,7 +443,7 @@ test('a main document at the execution root opens in place and a removed recent 
   fs.writeFileSync(path.join(f.a, 'root.tex'), source('Root manuscript'));
   await f.render(f.a, null);
   const open = [...document.querySelectorAll('.paper-existing-projects button')].find(button => button.querySelector('small')?.textContent === 'root.tex');
-  await React.act(async () => open.click());
+  await actWithScans(async () => open.click());
   assert.match(document.querySelector('.latex-editor-textarea').value, /Root manuscript/);
   assert.equal(document.querySelector('.paper-main-document select').value, 'root.tex');
   assert.equal(fs.readFileSync(path.join(f.a, 'root.tex'), 'utf8'), source('Root manuscript'));
@@ -863,4 +877,49 @@ test("20 continuous pane changes write each last size once using the existing ke
   assert.deepEqual(writes.map(([key]) => key).sort(), [BROWSER_WIDTH, PREVIEW_SPLIT]);
   assert.equal(Number(window.localStorage.getItem(BROWSER_WIDTH)), Number(browser.getAttribute("aria-valuenow")));
   assert.equal(Math.round(Number(window.localStorage.getItem(PREVIEW_SPLIT)) * 100), Number(pdf.getAttribute("aria-valuenow")));
+});
+
+test("a delayed autosave does not start a compile after Writing is deactivated", async t => {
+  const gate = deferred();
+  const f = await fixture(t, { write: async () => { await gate.promise; } });
+  await f.render(f.a, 1);
+  await edit(source("Edited while Writing was active"));
+  await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 820)); });
+  assert.equal(f.writes.length, 1);
+  await f.render(f.a, 2, "paper/main.tex", false);
+  gate.resolve();
+  await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  assert.equal(f.compiles.length, 0);
+});
+
+test("a delayed autosave does not compile a superseded writing scope", async t => {
+  const gate = deferred();
+  const f = await fixture(t, { write: async () => { await gate.promise; } });
+  await f.render(f.a, 1);
+  await edit(source("Edited before switching to another scope"));
+  await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 820)); });
+  assert.equal(f.writes.length, 1);
+  await f.render(f.b, 2);
+  gate.resolve();
+  await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  assert.equal(f.compiles.length, 0);
+});
+
+test("returning to Writing drops a preview whose build inputs are no longer current", { timeout: 10_000 }, async t => {
+  const manifestPath = ".archimedes/latex-build/a0/build/source-snapshot.json";
+  const f = await fixture(t, {
+    compile: () => ({ ok: true, engine: "fixture", source_path: "paper/main.tex", pdf_path: "paper/main.pdf", preview_url: "https://example.invalid/manuscript.pdf", duration_ms: 1, diagnostics: [], log: "", source_snapshot: { manifest_path: manifestPath } }),
+    readManuscriptSnapshot: async (root, manifest) => {
+      assert.equal(manifest, manifestPath);
+      return { current: false };
+    },
+  });
+  await f.render(f.a, 1); await autoCompileOff();
+  await click("Recompile");
+  assert.ok(document.querySelector("iframe"));
+  await f.render(f.a, null, undefined, false);
+  await f.render(f.a, null, undefined, true);
+  await settle();
+  assert.equal(document.querySelector("iframe"), null);
+  assert.doesNotMatch(document.querySelector(".paper-compile-state").textContent, /ms/);
 });
