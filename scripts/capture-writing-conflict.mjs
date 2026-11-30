@@ -9,7 +9,7 @@ import { build } from "vite";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stage = process.argv[2];
 if (!["before", "after"].includes(stage)) throw new Error("Choose before or after.");
-const baselineCommit = "a7bdb6c33bd099f124d1ac459089cfbf00a28ad7";
+const baselineCommit = "3b358265bd91c02f64eca9ccd2f37125300932c7";
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-writing-conflict-"));
 const output = path.join(root, "docs/assets/writing-conflict-recovery");
 fs.mkdirSync(output, { recursive: true });

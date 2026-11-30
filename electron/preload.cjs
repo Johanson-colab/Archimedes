@@ -2,6 +2,9 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 contextBridge.exposeInMainWorld("researchDesk", {
   platform: process.platform,
+  listAnalyses: (scope) => ipcRenderer.invoke("analysis:list", scope),
+  loadAnalysis: (scope, id) => ipcRenderer.invoke("analysis:load", { ...scope, id }),
+  saveAnalysis: (scope, input) => ipcRenderer.invoke("analysis:save", { ...input, ...scope }),
   getInitialWorkspace: () => ipcRenderer.invoke("window:initial-workspace"),
   getLocalIdentity: () => ipcRenderer.invoke("identity:get"),
   getAuthState: () => ipcRenderer.invoke("auth:get-state"),
@@ -88,6 +91,11 @@ contextBridge.exposeInMainWorld("researchDesk", {
   compileLatexDocument: (workspace, path, requestId, engine) => ipcRenderer.invoke("paper:compile", { workspace, path, requestId, engine }),
   cancelLatexCompile: (requestId) => ipcRenderer.invoke("paper:cancel-compile", requestId),
   readManuscriptSnapshot: (workspace, manifestPath) => ipcRenderer.invoke("paper:build-snapshot", { workspace, manifestPath }),
+  listManuscriptEvidenceOptions: (projectId) => ipcRenderer.invoke("paper:evidence-options", { projectId }),
+  getManuscriptEvidenceColumns: (projectId, analysisId) => ipcRenderer.invoke("paper:evidence-options", { projectId, analysisId }),
+  saveManuscriptEvidence: (input) => ipcRenderer.invoke("paper:evidence-save", input),
+  getManuscriptEvidence: (input) => ipcRenderer.invoke("paper:evidence-get", input),
+  listManuscriptEvidence: (input) => ipcRenderer.invoke("paper:evidence-list", input),
   onLatexCompileProgress: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on("paper:compile-progress", listener);

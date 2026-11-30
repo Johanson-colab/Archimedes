@@ -1,6 +1,6 @@
 # Writing review recovery follow-ups
 
-The pre-fix run uses a temporary `git archive` of `a7bdb6c3` with only the current
+The pre-fix run uses a temporary `git archive` of `3b358265` with only the current
 test file overlaid. It does not use a worktree or modify the branch.
 
 ```bash
