@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, ChevronRight, CircleDot, Cloud, FileCode2, FileImage, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, FolderUp, LoaderCircle, MessageCircle, Play, RefreshCw, Search, X } from "lucide-react";
-import { useUISettings } from "./i18n";
+import { displayPreferenceStorage, useUISettings } from "./i18n";
 import SharedNoteEditor from "./SharedNoteEditor";
 import PaperTemplateLibrary from "./PaperTemplateLibrary";
 import { Dialog } from "./Dialog";
@@ -9,7 +9,8 @@ import { Tab, Tabs } from "./Tabs";
 import { fingerprintFor } from "./proactive-engine";
 import { emitProactiveSignal } from "./proactive-signals";
 import { findSourceMatches, sourceMarksByLine, type SourceMark } from "./paper-source-search";
-import { acknowledgeWritingConflict, createWritingScope, editWritingDocument, readWritingDocument, saveWritingDocument, readWritingLocation, rememberWritingLocation, type WritingScope } from "./paper-writing-state";
+import { manuscriptSourcePaths } from "./paper-writing-sources";
+import { createWritingScope, editWritingDocument, isWritingSourceConflict, readWritingDocument, saveWritingDocument, readWritingLocation, rememberWritingLocation, type WritingScope } from "./paper-writing-state";
 import "./paper-source-search.css";
 import "./paper-writing-workspace.css";
 
@@ -38,14 +39,30 @@ function browserTrackFor(width: number) {
 }
 
 function readStoredNumber(key: string, fallback: number, min: number, max: number) {
-  if (typeof window === "undefined") return fallback;
-  const stored = Number(window.localStorage.getItem(key));
+  const stored = Number(displayPreferenceStorage.getItem(key));
   return Number.isFinite(stored) && stored > 0 ? clampSetting(stored, min, max) : fallback;
 }
 
-function readStoredFlag(key: string) {
-  if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(key) === "true";
+function useStoredPaneSize(key: string, value: number) {
+  const latest = useRef(value);
+  const pending = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    if (latest.current === value) return;
+    latest.current = value;
+    window.clearTimeout(pending.current);
+    pending.current = window.setTimeout(() => {
+      pending.current = undefined;
+      displayPreferenceStorage.setItem(key, String(value));
+    }, 200);
+  }, [key, value]);
+
+  useEffect(() => () => {
+    if (pending.current === undefined) return;
+    window.clearTimeout(pending.current);
+    pending.current = undefined;
+    displayPreferenceStorage.setItem(key, String(latest.current));
+  }, [key]);
 }
 
 function lineStart(content: string, line: number) {
@@ -190,6 +207,7 @@ export default function PaperWritingView({ bridge, workspace, projectId = null, 
   const [activeProblem, setActiveProblem] = scoped("activeProblem");
   const [workspaceError, setError] = scoped("error");
   const error = workspaceError || currentDocument?.error || "";
+  const sourceConflict = Boolean(currentDocument && isWritingSourceConflict(currentDocument.error));
   const [autoCompile, setAutoCompile] = useState(true);
   const [coedit, setCoedit] = scoped("coedit");
   const [chooserOpen, setChooserOpen] = scoped("chooserOpen");
@@ -198,7 +216,7 @@ export default function PaperWritingView({ bridge, workspace, projectId = null, 
   const [templateId, setTemplateId] = useState("minimal-article");
   const [browserWidth, setBrowserWidth] = useState(() => readStoredNumber("archimedes-paper-browser-width", BROWSER_DEFAULT_WIDTH, BROWSER_MIN_WIDTH, BROWSER_MAX_WIDTH));
   const [previewSplit, setPreviewSplit] = useState(() => readStoredNumber("archimedes-paper-split", PREVIEW_SPLIT_DEFAULT, PREVIEW_SPLIT_MIN, PREVIEW_SPLIT_MAX));
-  const [browserCollapsed, setBrowserCollapsed] = useState(() => readStoredFlag("archimedes-paper-browser-collapsed"));
+  const [browserCollapsed, setBrowserCollapsed] = useState(() => displayPreferenceStorage.getItem("archimedes-paper-browser-collapsed") === "true");
   const [widePanes, setWidePanes] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 861px)").matches);
   const [paneWidth, setPaneWidth] = useState(0);
   const [importing, setImporting] = scoped("importing");
@@ -274,9 +292,6 @@ export default function PaperWritingView({ bridge, workspace, projectId = null, 
   const activateProject = useCallback(async (path: string) => {
     const request = ++owner.activationSequence;
     owner.pendingActivation = request;
-    // An earlier clean re-entry read may still own the selection; this
-    // activation supersedes it before the new manuscript is resolved.
-    if (owner.pendingOpen) ++owner.openSequence;
     const openSequence = owner.openSequence;
     const isCurrent = () => request === owner.activationSequence && owner.openSequence === openSequence;
     try {
@@ -316,10 +331,10 @@ export default function PaperWritingView({ bridge, workspace, projectId = null, 
       owner.projects = found;
       if (!owner.restorationAttempted && !owner.selectedPath && !owner.activationSequence) {
         owner.restorationAttempted = true;
-        const saved = readWritingLocation(window.localStorage, owner.workspace, projectId);
+        const saved = readWritingLocation(displayPreferenceStorage, owner.workspace, projectId);
         if (saved && found.some((item) => item.path === saved.mainPath)) {
           const activation = owner.activationSequence + 1;
-          const mainOpen = owner.openSequence + 1 + (owner.pendingOpen ? 1 : 0);
+          const mainOpen = owner.openSequence + 1;
           await activateProject(saved.mainPath);
           if (owner.activationSequence !== activation || owner.openSequence !== mainOpen
             || owner.mainPath !== saved.mainPath || owner.selectedPath !== saved.mainPath) return;
@@ -345,22 +360,10 @@ export default function PaperWritingView({ bridge, workspace, projectId = null, 
     // A fresh root listing lets the existing expanded nodes reload their children.
     if (owner.activeProject) void loadDirectory(owner.activeProject, true);
     if (owner.selectedPath && !owner.pendingActivation && !owner.pendingOpen) void openFile(owner.selectedPath, true);
-    const snapshot = owner.compileResult?.source_snapshot;
-    if (snapshot?.manifest_path && bridge.readManuscriptSnapshot) {
-      const invalidate = () => {
-        if (!mountedRef.current || owner.compileResult?.source_snapshot?.manifest_path !== snapshot.manifest_path) return;
-        ++owner.compileSequence; owner.compileTarget = "";
-        owner.compileResult = null; owner.compileLog = ""; owner.compileState = "idle";
-        refreshScope();
-      };
-      void bridge.readManuscriptSnapshot(owner.workspace, snapshot.manifest_path)
-        .then(verification => { if (!verification.current) invalidate(); })
-        .catch(invalidate);
-    }
-  }, [active, bridge, loadDirectory, openFile, owner, refreshProjects]);
+  }, [active, loadDirectory, openFile, owner, refreshProjects]);
   useEffect(() => {
     if (!activeProject || !mainPath || !file?.path) return;
-    rememberWritingLocation(window.localStorage, owner.workspace, projectId, { projectPath: activeProject, mainPath, selectedPath: file.path });
+    rememberWritingLocation(displayPreferenceStorage, owner.workspace, projectId, { projectPath: activeProject, mainPath, selectedPath: file.path });
   }, [activeProject, file?.path, mainPath, owner.workspace, projectId]);
 
   const compile = useCallback(async (target = mainPath) => {
@@ -372,9 +375,23 @@ export default function PaperWritingView({ bridge, workspace, projectId = null, 
     const sequence = ++owner.compileSequence;
     setCompileState("compiling"); setCompileResult(null); setError("");
     try {
-      const scopeRoot = owner.activeProject || target.split("/").slice(0, -1).join("/");
-      const inScope = (path: string) => !scopeRoot || scopeRoot === "." || path === scopeRoot || path.startsWith(scopeRoot + "/");
-      const documents = [...owner.documents.values()].filter((document) => inScope(document.file.path));
+      const contents = new Map<string, string>();
+      for (const [path, document] of owner.documents) {
+        contents.set(path, document.draft);
+        contents.set(document.file.path, document.draft);
+      }
+      if (!contents.has(target)) {
+        try { contents.set(target, (await bridge.readWorkspaceFile(owner.workspace, target)).content ?? ""); }
+        catch { /* The compiler will report a missing or unreadable main document. */ }
+      }
+      const sourcePaths = manuscriptSourcePaths(target, contents);
+      const root = projectRoot(target);
+      const documents = [...owner.documents.entries()].filter(([path, document]) => {
+        const candidates = [path, document.file.path];
+        // Folder builds snapshot the whole manuscript directory. Root-level
+        // builds have no folder boundary, so only reachable sources are safe.
+        return candidates.some(candidate => sourcePaths.has(candidate) || (root && candidate.startsWith(`${root}/`)));
+      }).map(([, document]) => document);
       await Promise.all(documents.map((document) => saveWritingDocument(document, bridge.writeWorkspaceFile, refreshScope)));
       if (sequence !== owner.compileSequence) return;
       if (documents.some((document) => document.draft !== document.savedDraft)) throw new Error(t("The sources changed while saving. Compile again to use the latest edits."));
@@ -417,18 +434,6 @@ export default function PaperWritingView({ bridge, workspace, projectId = null, 
     }
   }, [bridge, compileRequestPrefix, mainPath, owner, projectId, refreshScope, t, threadId]);
 
-  const resolveConflict = useCallback(async () => {
-    if (!currentDocument) return;
-    try {
-      await acknowledgeWritingConflict(currentDocument, bridge.readWorkspaceFile, refreshScope);
-      if (currentDocument.draft !== currentDocument.savedDraft) await saveWritingDocument(currentDocument, bridge.writeWorkspaceFile, refreshScope);
-    } catch (nextError) {
-      if (!mountedRef.current) return;
-      const message = nextError instanceof Error ? nextError.message : String(nextError);
-      setError(t(message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, "")));
-    }
-  }, [bridge, currentDocument, refreshScope, t]);
-
   useEffect(() => bridge.onLatexCompileProgress?.((input) => {
     const target = [...scopesRef.current.values()].find(item => item.workspace === input.workspace && item.compileRequestId === input.requestId);
     if (!target || target.compileState !== "compiling" || target.compileTarget !== input.path || !input.requestId || target.compileRequestId !== input.requestId) return;
@@ -457,9 +462,11 @@ export default function PaperWritingView({ bridge, workspace, projectId = null, 
     // unsaved buffer indefinitely just because another root becomes visible.
     for (const item of owner.documents.values()) if (item.draft !== item.savedDraft) void saveWritingDocument(item, bridge.writeWorkspaceFile, refreshScope).catch(() => {});
   }, [bridge, owner, refreshScope]);
-  useEffect(() => { window.localStorage.setItem("archimedes-paper-browser-width", String(browserWidth)); }, [browserWidth]);
-  useEffect(() => { window.localStorage.setItem("archimedes-paper-split", String(previewSplit)); }, [previewSplit]);
-  useEffect(() => { window.localStorage.setItem("archimedes-paper-browser-collapsed", String(browserCollapsed)); }, [browserCollapsed]);
+  useStoredPaneSize("archimedes-paper-browser-width", browserWidth);
+  useStoredPaneSize("archimedes-paper-split", previewSplit);
+  useEffect(() => {
+    displayPreferenceStorage.setItem("archimedes-paper-browser-collapsed", String(browserCollapsed));
+  }, [browserCollapsed]);
   useEffect(() => () => document.body.classList.remove("paper-pane-resizing"), []);
   useEffect(() => {
     const query = window.matchMedia("(min-width: 861px)");
@@ -489,6 +496,31 @@ export default function PaperWritingView({ bridge, workspace, projectId = null, 
       if (owner.selectedPath !== currentDocument.file.path && currentDocument.draft !== currentDocument.savedDraft) void saveWritingDocument(currentDocument, bridge.writeWorkspaceFile, refreshScope).catch(() => {});
     };
   }, [autoCompile, bridge, compile, currentDocument, draft, mainPath, owner, refreshScope, savedDraft]);
+
+  async function keepDraftAfterConflict() {
+    const document = currentDocument;
+    if (!document || !isWritingSourceConflict(document.error)) return;
+    try {
+      let disk;
+      try { disk = await bridge.readWorkspaceFile(document.workspace, document.file.path); }
+      catch (cause) {
+        if (!isWritingSourceConflict(String(cause))) throw cause;
+        disk = { ...document.file, content: "", size: 0 };
+      }
+      document.file = disk;
+      document.savedDraft = disk.content || "";
+      document.version += 1;
+      document.saveState = document.draft === document.savedDraft ? "saved" : "unsaved";
+      document.error = "";
+      refreshScope();
+      await saveWritingDocument(document, bridge.writeWorkspaceFile, refreshScope);
+      if (autoCompile && mainPath && owner.selectedPath === document.file.path && owner.mainPath === mainPath) void compile(mainPath);
+    } catch (nextError) {
+      document.saveState = "unsaved";
+      document.error = (nextError instanceof Error ? nextError.message : String(nextError)).replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, "");
+      refreshScope();
+    }
+  }
 
   async function createProject() {
     if (creating) return;
@@ -674,8 +706,7 @@ export default function PaperWritingView({ bridge, workspace, projectId = null, 
   return <div className="paper-writing-page" data-surface="writing">
     <div className={browserCollapsed && widePanes ? "paper-writing-workspace browser-collapsed" : "paper-writing-workspace"} ref={workspaceRef} style={paneStyle}>
       <aside className="paper-source-browser"><div className="paper-browser-title"><FolderOpen size={14} /><strong>{projectLabel}</strong>{activeProject && <div className="paper-browser-actions"><button onClick={() => { setCreateKind("file"); setCreateName("section.tex"); }} aria-label="New LaTeX file"><FilePlus2 size={14} /></button><button onClick={() => { setCreateKind("folder"); setCreateName("figures"); }} aria-label="New folder"><FolderPlus size={14} /></button></div>}</div><label className="paper-main-document">Main document<select value={mainPath} disabled={!activeProject} onChange={(event) => { setMainPath(event.target.value); void openFile(event.target.value); }}>{!activeProject && <option value="">Choose a project first</option>}{mainChoices.map((project) => <option key={project.path} value={project.path}>{project.path}</option>)}</select></label><div className="paper-tree-scroll">{activeProject ? tree.entries.map((entry) => <TreeNode key={entry.path} entry={entry} depth={0} selected={file?.path || ""} activeDirectory={activeDirectory} expanded={expanded} loading={loading} onToggle={toggleDirectory} onLoad={(path) => void loadDirectory(path)} onOpen={(path) => void openFile(path)} />) : <StateView compact className="paper-project-placeholder" icon={<FolderOpen size={20} />} title={t("No project selected")} description={t("Choose an existing manuscript or start a new one.")} />}</div><div className="paper-pane-resizer" role="separator" aria-orientation="vertical" aria-label="Resize file browser" title="Drag to resize · double-click to reset" aria-valuemin={BROWSER_MIN_WIDTH} aria-valuemax={BROWSER_MAX_WIDTH} aria-valuenow={Math.round(browserWidth)} tabIndex={0} onPointerDown={(event) => beginPaneResize("browser", event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onDoubleClick={() => setBrowserWidth(BROWSER_DEFAULT_WIDTH)} onKeyDown={(event) => handlePaneResizeKey("browser", event)} /></aside>
-      <section className="latex-editor-pane" onKeyDown={handleSourceKey}><div className="paper-pane-toolbar"><button className="paper-browser-toggle" onClick={() => setBrowserCollapsed((collapsed) => !collapsed)} title={browserCollapsed ? "Show file browser" : "Hide file browser"} aria-label={browserCollapsed ? "Show file browser" : "Hide file browser"} aria-pressed={!browserCollapsed}>{browserCollapsed ? <ArrowRight size={13} /> : <ArrowLeft size={13} />}</button><FileCode2 size={14} /><strong>{file?.name || "No source selected"}</strong><button className={searchOpen ? "paper-pane-action icon active" : "paper-pane-action icon"} disabled={!file} onClick={() => searchOpen ? closeSearch() : openSearch()} title={`${t("Search source")} (Ctrl/Cmd+F)`} aria-label={t("Search source")} aria-expanded={searchOpen} aria-controls={searchId}><Search size={14} /></button><span className={`paper-save-state ${openingSource ? "saving" : saveState}`} aria-live="polite">{openingSource || saveState === "saving" ? <LoaderCircle className="spin" size={11} /> : saveState === "saved" ? <Check size={11} /> : <CircleDot size={11} />}{openingSource ? t("Opening source…") : saveState === "saving" ? "Saving" : saveState === "saved" ? "Saved" : "Unsaved"}</span><button className={coedit ? "paper-pane-action active" : "paper-pane-action"} disabled={!file || !projectId} onClick={() => { setCoedit((value) => !value); setSearchOpen(false); }} title="Co-edit this source with project members"><Cloud size={13} /><span>{coedit ? "Co-editing" : "Co-edit"}</span></button></div>
-        {searchOpen && file && <div className="latex-source-search" id={searchId} role="search" aria-label={t("Search source")}>
+      <section className="latex-editor-pane" onKeyDown={handleSourceKey}><div className="paper-pane-toolbar"><button className="paper-browser-toggle" onClick={() => setBrowserCollapsed((collapsed) => !collapsed)} title={browserCollapsed ? "Show file browser" : "Hide file browser"} aria-label={browserCollapsed ? "Show file browser" : "Hide file browser"} aria-pressed={!browserCollapsed}>{browserCollapsed ? <ArrowRight size={13} /> : <ArrowLeft size={13} />}</button><FileCode2 size={14} /><strong>{file?.name || "No source selected"}</strong><button className={searchOpen ? "paper-pane-action icon active" : "paper-pane-action icon"} disabled={!file} onClick={() => searchOpen ? closeSearch() : openSearch()} title={`${t("Search source")} (Ctrl/Cmd+F)`} aria-label={t("Search source")} aria-expanded={searchOpen} aria-controls={searchId}><Search size={14} /></button><span className={`paper-save-state ${openingSource ? "saving" : saveState}`} aria-live="polite">{openingSource || saveState === "saving" ? <LoaderCircle className="spin" size={11} /> : saveState === "saved" ? <Check size={11} /> : <CircleDot size={11} />}{openingSource ? t("Opening source…") : saveState === "saving" ? "Saving" : saveState === "saved" ? "Saved" : "Unsaved"}</span><button className={coedit ? "paper-pane-action active" : "paper-pane-action"} disabled={!file || !projectId} onClick={() => { setCoedit((value) => !value); setSearchOpen(false); }} title="Co-edit this source with project members"><Cloud size={13} /><span>{coedit ? "Co-editing" : "Co-edit"}</span></button></div>        {searchOpen && file && <div className="latex-source-search" id={searchId} role="search" aria-label={t("Search source")}>
           <Search size={14} aria-hidden="true" />
           <input ref={searchInputRef} type="text" value={searchQuery} onChange={(event) => changeSearch(event.target.value)} onKeyDown={(event) => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); navigateSearch(event.shiftKey ? -1 : 1); }
@@ -685,7 +716,7 @@ export default function PaperWritingView({ bridge, workspace, projectId = null, 
           <button type="button" disabled={!searchMatches.length} onClick={() => navigateSearch(1)} title={`${t("Next match")} (Enter)`} aria-label={t("Next match")}><ArrowDown size={14} /></button>
           <button type="button" onClick={closeSearch} title={`${t("Close search")} (Esc)`} aria-label={t("Close search")}><X size={14} /></button>
         </div>}
-        {file ? <>{coedit && projectId && <div className="latex-coedit-pane"><SharedNoteEditor bridge={bridge} projectId={projectId} docKey={`latex:${file.path}`} initialText={draft} title={`Co-editing ${file.name}`} onTextChange={(text) => { setDraft(text); }} /></div>}<div className={coedit ? "latex-editor-body coediting" : "latex-editor-body"}><div className="latex-line-numbers" ref={lineNumbersRef}>{lines.map((_, index) => <span key={index} className={problemLines.has(index + 1) ? "diagnostic" : ""}>{problemLines.has(index + 1) ? <AlertTriangle size={10} /> : index + 1}</span>)}</div><div className="latex-editor-layer"><pre className="latex-highlight" ref={highlightRef} aria-hidden="true">{lines.map((line, index) => <HighlightLine key={index} text={line} marks={searchMarks.get(index)} activeMatch={activeMatchIndex} problem={problemLines.has(index + 1) || activeProblem === index + 1} />)}</pre><textarea className="latex-editor-textarea" ref={editorRef} value={draft} readOnly={openingSource} onChange={(event) => { if (!owner.pendingOpen) setDraft(event.target.value); }} onKeyDown={(event) => { if (!owner.pendingOpen && event.key === "Tab") { event.preventDefault(); const target = event.currentTarget; const next = `${draft.slice(0, target.selectionStart)}  ${draft.slice(target.selectionEnd)}`; const start = target.selectionStart; setDraft(next); window.requestAnimationFrame(() => target.setSelectionRange(start + 2, start + 2)); } if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") { event.preventDefault(); if (!owner.pendingOpen) void compile(); } }} onScroll={(event) => syncScroll(event.currentTarget)} spellCheck={false} aria-label={`Edit ${file.path}`} /></div></div></> : <StateView className="paper-writing-empty" icon={<FileText size={25} />} title="No LaTeX project open" description={t("Open an existing manuscript, or create a new paper from a template.")} action={<button className="primary-button" onClick={() => { setChooserTab("existing"); setChooserOpen(true); void refreshProjects(); }}><FolderOpen size={14} />Open project</button>} />}{buildLogOpen && <section id={buildLogId} className="latex-live-log" aria-label={t("Build log")}><strong>{t("Build log")}</strong><pre tabIndex={0}>{compileState === "compiling" ? compileLog || t("Waiting for compiler output…") : compileResult?.log || compileLog || t("No build log yet.")}</pre></section>}{(error || compileResult?.diagnostics.length || (compileResult && !compileResult.ok)) && <div className="latex-diagnostics"><header><AlertTriangle size={13} /><strong>{error ? "Workspace error" : `Problems · ${compileResult?.diagnostics.length || 1}`}</strong><span>{error ? "Resolve this before compiling again." : "Select a problem to jump to the source line."}</span></header>{error && <p>{t(error)}</p>}{currentDocument?.conflict && <button className="primary-button conflict-action" onClick={() => void resolveConflict()}>{t("Overwrite external changes with my draft")}</button>}{compileResult?.diagnostics.map((diagnostic, index) => <button key={`${diagnostic.line}-${index}`} className={diagnostic.line === activeProblem ? "active" : ""} onClick={() => jumpToProblem(diagnostic)}><b>{diagnostic.line ? `Line ${diagnostic.line}` : "LaTeX"}</b><span>{t(diagnostic.message)}{diagnostic.help && <small className="latex-diagnostic-help">{t(diagnostic.help)}</small>}</span></button>)}{compileResult && !compileResult.ok && compileResult.log && <details><summary>Show full build log</summary><pre>{compileResult.log}</pre></details>}</div>}<div className="paper-pane-resizer" role="separator" aria-orientation="vertical" aria-label="Resize PDF preview" title="Drag to resize · double-click to reset" aria-valuemin={Math.round(PREVIEW_SPLIT_MIN * 100)} aria-valuemax={Math.round(PREVIEW_SPLIT_MAX * 100)} aria-valuenow={Math.round(effectivePreviewSplit * 100)} tabIndex={0} onPointerDown={(event) => beginPaneResize("preview", event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onDoubleClick={() => setPreviewSplit(PREVIEW_SPLIT_DEFAULT)} onKeyDown={(event) => handlePaneResizeKey("preview", event)} /></section>
+        {file ? <>{coedit && projectId && <div className="latex-coedit-pane"><SharedNoteEditor bridge={bridge} projectId={projectId} docKey={`latex:${file.path}`} initialText={draft} title={`Co-editing ${file.name}`} onTextChange={(text) => { setDraft(text); }} /></div>}<div className={coedit ? "latex-editor-body coediting" : "latex-editor-body"}><div className="latex-line-numbers" ref={lineNumbersRef}>{lines.map((_, index) => <span key={index} className={problemLines.has(index + 1) ? "diagnostic" : ""}>{problemLines.has(index + 1) ? <AlertTriangle size={10} /> : index + 1}</span>)}</div><div className="latex-editor-layer"><pre className="latex-highlight" ref={highlightRef} aria-hidden="true">{lines.map((line, index) => <HighlightLine key={index} text={line} marks={searchMarks.get(index)} activeMatch={activeMatchIndex} problem={problemLines.has(index + 1) || activeProblem === index + 1} />)}</pre><textarea className="latex-editor-textarea" ref={editorRef} value={draft} readOnly={openingSource} onChange={(event) => { if (!owner.pendingOpen) setDraft(event.target.value); }} onKeyDown={(event) => { if (!owner.pendingOpen && event.key === "Tab") { event.preventDefault(); const target = event.currentTarget; const next = `${draft.slice(0, target.selectionStart)}  ${draft.slice(target.selectionEnd)}`; const start = target.selectionStart; setDraft(next); window.requestAnimationFrame(() => target.setSelectionRange(start + 2, start + 2)); } if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") { event.preventDefault(); if (!owner.pendingOpen) void compile(); } }} onScroll={(event) => syncScroll(event.currentTarget)} spellCheck={false} aria-label={`Edit ${file.path}`} /></div></div></> : <StateView className="paper-writing-empty" icon={<FileText size={25} />} title="No LaTeX project open" description={t("Open an existing manuscript, or create a new paper from a template.")} action={<button className="primary-button" onClick={() => { setChooserTab("existing"); setChooserOpen(true); void refreshProjects(); }}><FolderOpen size={14} />Open project</button>} />}{buildLogOpen && <section id={buildLogId} className="latex-live-log" aria-label={t("Build log")}><strong>{t("Build log")}</strong><pre tabIndex={0}>{compileState === "compiling" ? compileLog || t("Waiting for compiler output…") : compileResult?.log || compileLog || t("No build log yet.")}</pre></section>}{(error || compileResult?.diagnostics.length || (compileResult && !compileResult.ok)) && <div className="latex-diagnostics"><header><AlertTriangle size={13} /><strong>{error ? "Workspace error" : `Problems · ${compileResult?.diagnostics.length || 1}`}</strong><span>{error ? "Resolve this before compiling again." : "Select a problem to jump to the source line."}</span></header>{workspaceError && <p>{t(workspaceError)}</p>}{currentDocument?.error && <p>{t(currentDocument.error)}</p>}{sourceConflict && <div className="latex-conflict-actions"><button type="button" className="secondary-button" disabled={saveState === "saving"} onClick={() => void keepDraftAfterConflict()} title={t("Use the current disk contents as the save baseline, then save your draft over them.")}>{t("Keep my draft")}</button></div>}{compileResult?.diagnostics.map((diagnostic, index) => <button key={`${diagnostic.line}-${index}`} className={diagnostic.line === activeProblem ? "active" : ""} onClick={() => jumpToProblem(diagnostic)}><b>{diagnostic.line ? `Line ${diagnostic.line}` : "LaTeX"}</b><span>{t(diagnostic.message)}{diagnostic.help && <small className="latex-diagnostic-help">{t(diagnostic.help)}</small>}</span></button>)}{compileResult && !compileResult.ok && compileResult.log && <details><summary>Show full build log</summary><pre>{compileResult.log}</pre></details>}</div>}<div className="paper-pane-resizer" role="separator" aria-orientation="vertical" aria-label="Resize PDF preview" title="Drag to resize · double-click to reset" aria-valuemin={Math.round(PREVIEW_SPLIT_MIN * 100)} aria-valuemax={Math.round(PREVIEW_SPLIT_MAX * 100)} aria-valuenow={Math.round(effectivePreviewSplit * 100)} tabIndex={0} onPointerDown={(event) => beginPaneResize("preview", event)} onPointerMove={movePaneResize} onPointerUp={endPaneResize} onPointerCancel={endPaneResize} onDoubleClick={() => setPreviewSplit(PREVIEW_SPLIT_DEFAULT)} onKeyDown={(event) => handlePaneResizeKey("preview", event)} /></section>
       <section className="paper-pdf-pane"><div className="paper-pane-toolbar"><FileText size={14} /><strong>PDF preview</strong><label className="paper-auto-compile"><input type="checkbox" checked={autoCompile} onChange={(event) => setAutoCompile(event.target.checked)} />Auto compile</label><span className={`paper-compile-state ${compileState}`}>{compileState === "compiling" ? <LoaderCircle className="spin" size={11} /> : compileState === "success" ? <Check size={11} /> : compileState === "error" ? <AlertTriangle size={11} /> : null}{compileState === "success" ? `${compileResult?.duration_ms ?? 0} ms` : compileState === "error" ? "Build failed" : compileState === "compiling" ? `${t(compilePhase)} · ${compileElapsed}s` : "Not built"}</span><div className="paper-pane-actions"><button className={buildLogOpen ? "paper-pane-action active" : "paper-pane-action"} onClick={() => setBuildLogOpen((open) => !open)} title={t("Build log")} aria-label={t("Build log")} aria-expanded={buildLogOpen} aria-controls={buildLogId}><FileText size={13} /><span>{t("Build log")}</span></button>{file && <button className="paper-pane-action" onClick={() => void Promise.resolve(onAskAI(file.path)).catch((reason) => setError(String(reason)))} title="Ask AI about this file"><MessageCircle size={13} /><span>Ask AI</span></button>}<button className="paper-pane-action icon" onClick={() => { setChooserTab("existing"); setChooserOpen(true); void refreshProjects(); }} title="Projects" aria-label="Projects"><FolderOpen size={13} /></button>{activeProject && <><button className="paper-pane-action icon" disabled={importing} onClick={() => void importFolder()} title="Import folder" aria-label="Import folder">{importing ? <LoaderCircle className="spin" size={13} /> : <FolderUp size={13} />}</button><button className="paper-pane-action primary" disabled={!mainPath || compileState === "compiling"} onClick={() => void compile()} title="Recompile">{compileState === "compiling" ? <LoaderCircle className="spin" size={13} /> : <Play size={13} />}<span>{compileState === "compiling" ? "Compiling…" : "Recompile"}</span></button></>}</div></div>{compileResult?.ok && compileResult.preview_url ? <iframe key={compileResult.preview_url} src={compileResult.preview_url} title="Compiled paper PDF" /> : <StateView className="paper-writing-empty" icon={<FileText size={27} />} title="Compile to preview" description="The generated PDF appears here. Any build problem is listed beside the source with its line number." action={mainPath ? <button className="primary-button" disabled={compileState === "compiling"} onClick={() => void compile()}><Play size={14} />Compile paper</button> : undefined} />}</section>
     </div>
     <Dialog open={dialogOpen} onClose={() => setChooserOpen(false)} size="gallery" className="paper-project-dialog" overlayClassName="paper-create-backdrop app-dialog-overlay" ariaLabelledBy="paper-project-title">

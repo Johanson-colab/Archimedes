@@ -16,10 +16,15 @@ before(async () => {
   const { transformWithOxc } = await import("vite");
   const helpers = await import("../src/paper-writing-state.ts");
   const search = await import("../src/paper-source-search.ts");
+  const sources = await import("../src/paper-writing-sources.ts");
   const source = fs.readFileSync(path.join(__dirname, "../src/PaperWritingView.tsx"), "utf8");
   const icons = require("lucide-react");
   const names = source.match(/\{([^}]+)\} from "lucide-react"/)[1].split(",").map(name => name.trim());
-  const scope = { React, ...React, ...helpers, ...search,
+  const settings = fs.readFileSync(path.join(__dirname, "../src/i18n.tsx"), "utf8");
+  const preferences = settings.slice(settings.indexOf("export const displayPreferenceStorage"), settings.indexOf("function readLanguage()")).replace("export const", "const");
+  const { code: preferenceCode } = await transformWithOxc(preferences, "preferences.ts");
+  const displayPreferenceStorage = new Function(preferenceCode + "\nreturn displayPreferenceStorage;")();
+  const scope = { React, ...React, ...helpers, ...search, ...sources, displayPreferenceStorage,
     ...Object.fromEntries(names.map(name => [name, icons[name]])),
     useUISettings: () => ({ t: value => value }),
     Dialog: props => props.open ? React.createElement(props.as || "div", { role: "dialog", onSubmit: props.onSubmit }, props.children) : null,
@@ -57,14 +62,13 @@ async function fixture(t, overrides = {}) {
   let progress;
   const bridge = {
     listLatexProjects: async root => overrides.listProjects ? overrides.listProjects(root) : require("./latex-workspace.cjs").listLatexProjects(root),
-    listWorkspaceFiles: async (root, parent) => overrides.listWorkspaceFiles
-      ? overrides.listWorkspaceFiles(root, parent) : require("./workspace-files.cjs").listWorkspaceDirectory(root, parent),
+    listWorkspaceFiles: async (root, parent) => require("./workspace-files.cjs").listWorkspaceDirectory(root, parent),
     createLatexFile: async (root, name) => require("./latex-workspace.cjs").createLatexFile(root, name),
     createLatexDirectory: async (root, name) => require("./latex-workspace.cjs").createLatexDirectory(root, name),
     readWorkspaceFile: async (root, name) => { reads.push({ root, name }); return overrides.read ? overrides.read(root, name, preview) : preview(root, name); },
-    writeWorkspaceFile: async (root, name, content) => {
+    writeWorkspaceFile: async (root, name, content, expected) => {
       writes.push({ root, name, content });
-      if (overrides.write) await overrides.write(root, name, content);
+      if (overrides.write) await overrides.write(root, name, content, expected);
       fs.writeFileSync(path.join(root, name), content);
       return preview(root, name);
     },
@@ -72,8 +76,6 @@ async function fixture(t, overrides = {}) {
       compiles.push({ root, name, requestId });
       return overrides.compile ? overrides.compile(root, name, requestId) : { ok: true, diagnostics: [], log: "fake build", duration_ms: 1 };
     },
-    readManuscriptSnapshot: async (root, manifestPath) => overrides.readManuscriptSnapshot
-      ? overrides.readManuscriptSnapshot(root, manifestPath) : { current: true },
     onLatexCompileProgress: callback => { progress = callback; return () => { progress = undefined; }; },
   };
   let reactRoot = createRoot(document.getElementById("root"));
@@ -205,6 +207,30 @@ test("failed departure autosaves keep the original draft and expose its save err
   assert.equal(document.querySelector('textarea').value, pending);
   assert.equal(document.querySelector('.paper-save-state').textContent, "Unsaved");
   assert.match(document.querySelector('.latex-diagnostics').textContent, /Review disk is read-only/);
+});
+
+test("keeping a draft after an external edit rebases the save and preserves the local text", async t => {
+  const f = await fixture(t, { write: async (root, name, _content, expected) => {
+    if (name === "paper/main.tex" && expected !== undefined && fs.readFileSync(path.join(root, name), "utf8") !== expected) {
+      throw new Error("The source changed on disk. Your draft is still open.");
+    }
+  } });
+  await f.render(f.a, 1); await autoCompileOff();
+  const local = source("Local draft kept after a conflict");
+  const external = source("External editor changed the source");
+  await edit(local);
+  fs.writeFileSync(path.join(f.a, "paper/main.tex"), external);
+  await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
+  assert.equal(document.querySelector('textarea').value, local);
+  assert.equal(f.disk(f.a), external);
+  assert.match(document.querySelector('.latex-diagnostics').textContent, /The source changed on disk/);
+  const keep = [...document.querySelectorAll('button')].find(button => button.textContent === "Keep my draft");
+  assert.ok(keep, "the conflict exposes an explicit draft-preserving recovery action");
+  await React.act(async () => keep.click()); await settle();
+  assert.equal(document.querySelector('textarea').value, local);
+  assert.equal(f.disk(f.a), local);
+  assert.equal(document.querySelector('.paper-save-state').textContent, "Saved");
+  assert.equal(document.querySelector('.latex-diagnostics'), null);
 });
 
 test("switching source files during an in-flight save retains and saves the final edit to the old file", async t => {
@@ -449,6 +475,35 @@ test('typing during the compile save barrier retains the new edit and does not c
   assert.equal(f.disk(f.a), source('Project A original'), 'the later main edit remains visibly unsaved instead of being represented as compiled');
 });
 
+test('compiling one manuscript ignores an unsavable draft from another folder', async t => {
+  const f = await fixture(t, { write: async (_root, name) => {
+    if (name === 'paper/main.tex') throw new Error('The other manuscript is locked');
+  } });
+  fs.mkdirSync(path.join(f.a, 'other'), { recursive: true });
+  fs.writeFileSync(path.join(f.a, 'other/main.tex'), source('Independent manuscript'));
+  await f.render(f.a); await autoCompileOff();
+  await edit(source('Unsavable draft in the other manuscript'));
+  await f.render(f.a, 2, 'other/main.tex'); await settle(); await autoCompileOff();
+  await click('Recompile'); await settle();
+  assert.deepEqual(f.compiles.map(call => call.name), ['other/main.tex']);
+  assert.match(document.querySelector('.latex-editor-textarea').value, /Independent manuscript/);
+});
+
+test('compiling a root-level manuscript ignores an independent root-level draft', async t => {
+  const f = await fixture(t, { write: async (_root, name) => {
+    if (name === 'a.tex') throw new Error('The other root manuscript is locked');
+  } });
+  fs.writeFileSync(path.join(f.a, 'a.tex'), source('Root manuscript A'));
+  fs.writeFileSync(path.join(f.a, 'b.tex'), source('Root manuscript B'));
+  await f.render(f.a, 1, 'a.tex'); await autoCompileOff();
+  await edit(source('Unsavable root draft'), 'a.tex');
+  await f.render(f.a, 2, 'b.tex'); await settle(); await autoCompileOff();
+  await click('Recompile'); await settle();
+  assert.deepEqual(f.compiles.map(call => call.name), ['b.tex']);
+  assert.match(document.querySelector('.latex-editor-textarea').value, /Root manuscript B/);
+  assert.equal(fs.readFileSync(path.join(f.a, 'a.tex'), 'utf8'), source('Root manuscript A'));
+});
+
 
 test("projects sharing one execution folder restore their own manuscript selection", async t => {
   const options = { projectId: "project-a" }, f = await fixture(t, options);
@@ -672,6 +727,26 @@ test("a root-level manuscript can create files and folders through the Writing d
   }
 });
 
+test("a deleted source can still recover the dirty draft through the conflict action", async t => {
+  let deleted = false;
+  const f = await fixture(t, { write: async (root, name) => {
+    if (deleted) return;
+    deleted = true;
+    fs.unlinkSync(path.join(root, name));
+    const error = new Error("ENOENT: no such file or directory, open 'paper/main.tex'");
+    error.code = "ENOENT";
+    throw error;
+  } });
+  await f.render(f.a, 1); await autoCompileOff();
+  const draft = source("Draft after the source was deleted");
+  await edit(draft);
+  await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 820)); });
+  assert.match(document.body.textContent, /ENOENT/);
+  await click("Use the current disk contents as the save baseline, then save your draft over them.");
+  assert.equal(f.disk(f.a), draft);
+  assert.doesNotMatch(document.body.textContent, /ENOENT/);
+});
+
 test("preview addresses stay with the execution folder that produced the manuscript", () => {
   const main = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
   const body = main.slice(main.indexOf("function setWindowWorkspace("), main.indexOf("function workspaceStatePath("));
@@ -687,105 +762,64 @@ test("preview addresses stay with the execution folder that produced the manuscr
   assert.equal(tokens.get(second), "/project-b");
 });
 
-test("a rejected source conflict can be resolved without losing the local draft", { timeout: 10_000 }, async t => {
-  let conflicted = false;
-  const f = await fixture(t, {
-    write: async (_root, name) => {
-      if (!conflicted && name === "paper/main.tex") {
-        conflicted = true;
-        throw new Error("The source changed on disk. Your draft is still open.");
-      }
-    },
-  });
-  fs.writeFileSync(path.join(f.a, "paper/main.tex"), source("External editor version"));
-  await f.render(f.a); await autoCompileOff();
-  const draft = source("My draft after the external edit");
-  await edit(draft);
-  await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
-  assert.match(document.querySelector(".latex-diagnostics").textContent, /source changed on disk/);
-  const button = [...document.querySelectorAll("button")].find(node => node.textContent === "Overwrite external changes with my draft");
-  assert.ok(button, "the conflict offers an explicit resolution");
-  await React.act(async () => button.click());
-  await settle();
-  assert.equal(f.disk(f.a), draft);
-  assert.equal(document.querySelector(".latex-editor-textarea").value, draft);
-  assert.equal(document.querySelector(".paper-save-state").textContent, "Saved");
-  assert.doesNotMatch(document.body.textContent, /source changed on disk/);
-});
+const BROWSER_WIDTH = "archimedes-paper-browser-width";
+const PREVIEW_SPLIT = "archimedes-paper-split";
 
-test("cached previews are revalidated before a returning scope restores them", async t => {
-  const manifestPath = ".archimedes/latex-build/a0/build/source-snapshot.json";
-  let current = true;
-  const f = await fixture(t, {
-    compile: () => ({ ok: true, preview_url: "https://example.invalid/manuscript.pdf", source_snapshot: { manifest_path: manifestPath }, diagnostics: [], log: "", duration_ms: 1 }),
-    readManuscriptSnapshot: async (root, manifest) => {
-      assert.equal(manifest, manifestPath);
-      return { current };
-    },
-  });
-  await f.render(f.a); await autoCompileOff();
-  await click("Recompile");
-  assert.ok(document.querySelector("iframe"));
-  await f.render(f.b, null);
-  await f.render(f.a, null); await settle();
-  assert.ok(document.querySelector("iframe"), "a current snapshot keeps its saved preview");
-  current = false;
-  await f.render(f.b, null);
-  await f.render(f.a, null); await settle();
-  assert.equal(document.querySelector("iframe"), null, "a stale source or missing PDF clears the saved preview");
-  assert.doesNotMatch(document.querySelector(".paper-compile-state").textContent, /ms/);
-});
+async function mountWritingLayout(t, configureStorage) {
+  const { window } = dom;
+  window.localStorage.removeItem(BROWSER_WIDTH);
+  window.localStorage.removeItem(PREVIEW_SPLIT);
+  configureStorage(window);
+  const f = await fixture(t);
+  await f.render(f.a);
+  const workspace = document.querySelector(".paper-writing-workspace");
+  assert.ok(workspace);
+  Object.defineProperty(workspace, "clientWidth", { value: 1200 });
+  return { act: React.act, window };
+}
 
-test("a new manuscript activation cancels an older clean source read", async t => {
-  const held = deferred(), started = deferred();
-  let holding = false, gateActivation = false;
-  const f = await fixture(t, {
-    listWorkspaceFiles: async (root, parent) => {
-      if (gateActivation && path.basename(root) === "a" && parent === "other") {
-        held.resolve();
-        await new Promise(resolve => setImmediate(resolve));
-      }
-      return require("./workspace-files.cjs").listWorkspaceDirectory(root, parent);
-    },
-    read: async (root, name, preview) => {
-      if (holding && path.basename(root) === "a" && name === "paper/main.tex") {
-        started.resolve();
-        await held.promise;
-      }
-      return preview(root, name);
-    },
+test("paper layout falls back to defaults and stays interactive when a preference write exceeds quota", async t => {
+  const { window, act } = await mountWritingLayout(t, window => {
+    window.localStorage.setItem(BROWSER_WIDTH, "{malformed");
+    const getItem = window.Storage.prototype.getItem;
+    t.mock.method(window.Storage.prototype, "getItem", function (key) {
+      if (key === PREVIEW_SPLIT) throw new window.DOMException("Blocked preference", "SecurityError");
+      return getItem.call(this, key);
+    });
+    t.mock.method(window.Storage.prototype, "setItem", () => {
+      throw new window.DOMException("Storage full", "QuotaExceededError");
+    });
   });
-  fs.mkdirSync(path.join(f.a, "other"));
-  fs.writeFileSync(path.join(f.a, "other/main.tex"), source("Containing other manuscript"));
-  fs.writeFileSync(path.join(f.a, "other/references.bib"), "@book{manual,title={Other bibliography}}\n");
-  await f.render(f.a); await autoCompileOff();
-  const mainReads = () => f.reads.filter(({ name }) => name === "paper/main.tex").length;
-  const before = mainReads();
-  holding = true;
-  gateActivation = true;
-  await f.render(f.b, null);
-  await f.render(f.a, null);
-  await started.promise;
-  await f.render(f.a, 2, "other/references.bib");
-  await settle();
-  assert.equal(document.querySelector(".latex-editor-textarea").value, "@book{manual,title={Other bibliography}}\n");
-  assert.equal(document.querySelector(".paper-main-document select").value, "other/main.tex");
-  assert.equal(mainReads(), before + 1, "the superseded read never replaced the activated manuscript");
+  const browser = document.querySelector('[aria-label="Resize file browser"]');
+  assert.equal(browser.getAttribute("aria-valuenow"), "220");
+  assert.equal(document.querySelector('[aria-label="Resize PDF preview"]').getAttribute("aria-valuenow"), "62");
+  await act(async () => browser.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+  assert.equal(browser.getAttribute("aria-valuenow"), "228");
+  await new Promise(resolve => setTimeout(resolve, 240));
+  assert.ok(document.querySelector(".paper-writing-workspace"));
 });
-
-test("a conflicted source in another manuscript does not block compiling the target", async t => {
-  const f = await fixture(t, { write: async (_root, name) => {
-    if (name === "paper/section.tex") throw new Error("Section conflict");
-  } });
-  fs.mkdirSync(path.join(f.a, "other"));
-  fs.writeFileSync(path.join(f.a, "paper/section.tex"), "Original section\n");
-  fs.writeFileSync(path.join(f.a, "other/main.tex"), source("Other manuscript"));
-  await f.render(f.a); await autoCompileOff();
-  await click("paper/section.tex");
-  await edit("Conflicted section\n", "paper/section.tex");
-  await f.render(f.a, 2, "other/main.tex"); await settle();
-  await click("Recompile"); await settle();
-  assert.equal(f.compiles.at(-1).name, "other/main.tex");
-  assert.equal(document.querySelector(".latex-editor-textarea").value, source("Other manuscript"));
-  assert.doesNotMatch(document.body.textContent, /Section conflict/);
+test("20 continuous pane changes write each last size once using the existing keys", async t => {
+  const writes = [];
+  const { window, act } = await mountWritingLayout(t, window => {
+    const setItem = window.Storage.prototype.setItem;
+    t.mock.method(window.Storage.prototype, "setItem", function (key, value) {
+      if (key === BROWSER_WIDTH || key === PREVIEW_SPLIT) writes.push([key, value]);
+      setItem.call(this, key, value);
+    });
+  });
+  const browser = document.querySelector('[aria-label="Resize file browser"]');
+  const pdf = document.querySelector('[aria-label="Resize PDF preview"]');
+  const event = key => new window.KeyboardEvent("keydown", { key, bubbles: true });
+  assert.deepEqual(writes, []);
+  for (let index = 0; index < 20; index++) {
+    await act(async () => {
+      browser.dispatchEvent(event(index % 2 === 0 ? "ArrowLeft" : "ArrowRight"));
+      pdf.dispatchEvent(event(index % 2 === 0 ? "ArrowRight" : "ArrowLeft"));
+    });
+  }
+  assert.deepEqual(writes, []);
+  await new Promise(resolve => setTimeout(resolve, 240));
+  assert.deepEqual(writes.map(([key]) => key).sort(), [BROWSER_WIDTH, PREVIEW_SPLIT]);
+  assert.equal(Number(window.localStorage.getItem(BROWSER_WIDTH)), Number(browser.getAttribute("aria-valuenow")));
+  assert.equal(Math.round(Number(window.localStorage.getItem(PREVIEW_SPLIT)) * 100), Number(pdf.getAttribute("aria-valuenow")));
 });
