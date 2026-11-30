@@ -45,7 +45,8 @@ function evidenceDirectory(store, projectId, create = false) {
 
 function pinnedManifestPath(workspace, projectId, buildId) {
   if (!/^[a-f0-9-]{36}$/.test(String(buildId || ""))) return "";
-  return path.join(workspace, ".archimedes", "manuscript-evidence", digest(projectId), "builds", buildId, "source-snapshot.json");
+  const relative = `.archimedes/manuscript-evidence/${digest(projectId)}/builds/${buildId}/source-snapshot.json`;
+  return workspacePath(workspace, relative, { mustExist: false });
 }
 
 function relativeWorkspacePath(workspace, file) {

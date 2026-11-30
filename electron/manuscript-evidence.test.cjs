@@ -50,6 +50,16 @@ test("reopen linked manuscript values, flag changed or missing evidence, and enf
   const selections = [
     ["baseline", 10, 2, 71, "%"], ["target", 21, 2, 73, "%"], ["difference", 36, 1, 2, "percentage points"],
   ];
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "manuscript-evidence-outside-"));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  const evidenceLink = path.join(root, ".archimedes", "manuscript-evidence");
+  fs.symlinkSync(outside, evidenceLink, "dir");
+  assert.throws(() => saveEvidence(store, {
+    ...scope, sourcePath: paper, manifestPath: snapshot.manifest_path, anchor: { line: 1, column: 10, length: 2 },
+    runId: run.id, analysisId: saved.id, baselineColumn: 1, kind: "baseline",
+  }), /outside|workspace/i);
+  assert.deepEqual(fs.readdirSync(outside), [], "a linked evidence directory cannot receive build files outside the workspace");
+  fs.unlinkSync(evidenceLink);
   const records = selections.map(([kind, column, length, value, unit]) => {
     const record = saveEvidence(store, {
       ...scope, sourcePath: paper, manifestPath: snapshot.manifest_path, anchor: { line: 1, column, length },
