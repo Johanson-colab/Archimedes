@@ -1832,7 +1832,7 @@ function App() {
     let pending = false;
     const refresh = async () => {
       const source = trajectorySource.current;
-      if (pending || (source.threadId && source.threadId !== activeThreadId)) return;
+      if (pending || document.hidden || (source.threadId && source.threadId !== activeThreadId)) return;
       pending = true;
       try {
         const delta = await desktopBridge.getResearchThreadEventChanges(activeThreadId, source.cursor, workspace);
