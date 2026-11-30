@@ -12,6 +12,10 @@ scripts — PDF parsing via the MinerU cloud API (`scripts/parse_pdf.py`) and .p
 bridge (`scripts/render_pptx.py`). It orchestrates a "paper → outline → spec → render → QA" pipeline and
 depends on no other skill.
 
+## Archimedes application contract
+
+Inside Archimedes, its supplied managed Python/Node/converter paths take precedence over upstream Conda, global npm, Poppler and manual .env examples. Use the selected native Archimedes PowerPoint template; read references/archimedes-template.md and the supplied catalog before planning slides. The host has already checked dependencies and chosen language, length and template. Reuse these choices without asking again. Default visual QA is on. Read MINERU_API_TOKEN from the process environment without printing it.
+
 ## Quick Reference
 
 | Stage | Input | Output | Owner |

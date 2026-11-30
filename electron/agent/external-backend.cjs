@@ -36,7 +36,7 @@ function boundedText(value, max) {
   return '';
 }
 async function runExternal(options) {
-  const { config, workspace, thread, turn, contextItems = [], researchSkill, mineruToken, experimentBridgeInstructions = "", bindings, emit = () => {}, recordEvent = () => {}, approve = async () => false, signal = new AbortController().signal, Client = NativeProcess, timeoutMs = 30 * 60_000, disableSharedEnvironment = false, runtimeId = thread.id } = options;
+  const { config, workspace, thread, turn, contextItems = [], researchSkill, slidesTemplate, mineruToken, experimentBridgeInstructions = "", bindings, emit = () => {}, recordEvent = () => {}, approve = async () => false, signal = new AbortController().signal, Client = NativeProcess, timeoutMs = 30 * 60_000, disableSharedEnvironment = false, runtimeId = thread.id } = options;
   assertPolicy(config);
   const backend = config.backend, title = backend === 'claude' ? 'Claude Code' : backend === 'antigravity' ? 'Antigravity' : 'OpenCode';
   const root = fs.realpathSync(workspace);
@@ -50,14 +50,15 @@ async function runExternal(options) {
     throw new NativeSessionBusyError(backend);
   }
   if (signal.aborted) throw new Error(`${title} turn interrupted before skill setup.`);
-  const skill = prepareResearchSkill({ workspace: root, backend, thread, requested: researchSkill, emit, recordEvent });
+  const skill = prepareResearchSkill({ workspace: root, backend, thread, requested: researchSkill, slidesTemplate, emit, recordEvent });
   // ACP has no developer-instructions field. Native skill discovery is paired
   // with an explicit per-turn workflow request; no user config is overwritten.
   const prompt = (backend !== 'claude' && skill ? `${skill.instructions}\n\nUser request:\n` : '') + codex.userPrompt(thread, turn, resume, attachments, experimentBridgeInstructions);
   const input = backend === 'claude' ? claudePrompt(prompt, contextItems) : openCodePrompt(prompt, contextItems);
   if (Buffer.byteLength(JSON.stringify(input)) > 8 * 1024 * 1024 - 1000) throw new Error('Native attachments exceed the protocol limit. No request was sent.');
   const launch = backend === 'claude' ? claudeLaunch({ config, root, resume, binding, skill }) : backend === 'antigravity' ? { backend, binary: config.binary || 'agy', args: ['acp'], cwd: root } : opencodeLaunch({ config, root });
-  const launchEnv = { ...(disableSharedEnvironment || turn.task_id === "research-graph-extraction" ? {} : getSharedEnvironment()), ...(mineruToken ? { MINERU_API_TOKEN: mineruToken } : {}) };
+  const slideEnv = skill?.skill === 'paper-to-slides' ? await require('../paper-slides-environment.cjs').current()?.launchEnvironment() : null;
+  const launchEnv = { ...(disableSharedEnvironment || turn.task_id === "research-graph-extraction" ? {} : getSharedEnvironment()), ...slideEnv, ...(skill?.templateFile ? { ARCHIMEDES_SLIDES_TEMPLATE: skill.templateFile, ARCHIMEDES_SLIDES_CATALOG: skill.catalogFile } : {}), ...(mineruToken ? { MINERU_API_TOKEN: mineruToken } : {}) };
   const client = new Client({ ...launch, ...(Object.keys(launchEnv).length ? { env: launchEnv } : {}) });
   let response = '', streamed = false, settled = false, sent = false, resultStatus = 'failed';
   const approvals = new Map(), resolved = new Set(), items = new Map();

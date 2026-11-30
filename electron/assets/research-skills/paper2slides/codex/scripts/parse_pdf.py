@@ -37,12 +37,14 @@ def render_pages(pdf: Path, out_dir: Path, dpi: int = 300) -> list[Path]:
     text), with -hide-annotations to remove the hyperlink green boxes that paper PDFs ship
     with ([N] citations / cross-references)."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    prefix = out_dir / "page"
-    subprocess.run(
-        ["pdftoppm", "-png", "-r", str(dpi), "-hide-annotations",
-         str(pdf), str(prefix)],
-        check=True, capture_output=True,
-    )
+    import pypdfium2
+    with pypdfium2.PdfDocument(pdf) as document:
+        for number in range(1, len(document) + 1):
+            page = document[number - 1]
+            page.set_cropbox(*page.get_mediabox())
+            bitmap = page.render(scale=dpi / 72, draw_annots=False)
+            bitmap.to_pil().save(out_dir / ("page-%03d.png" % number))
+            bitmap.close(); page.close()
     return sorted(out_dir.glob("page-*.png"))
 
 
@@ -63,7 +65,7 @@ def _run_mineru(ws, args, token: str) -> dict:
     sys.path.insert(0, str(Path(__file__).parent))
     from lib import mineru_client, mineru_parser  # noqa: E402
 
-    _need("pdftoppm")  # still need full-page PNGs (hi-res crops and future equation crop source)
+    import pypdfium2  # prepared by the Archimedes managed runtime
 
     paper_path = ws.paper_path
     size_mb = paper_path.stat().st_size / (1024 * 1024)

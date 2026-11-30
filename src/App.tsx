@@ -1236,6 +1236,9 @@ const previewBridge = {
   },
   setSidebarLayout: async () => readPreviewSidebarSettings(),
   listResearchApps: async () => [],
+  paperSlidesEnvironment: async () => ({ status: "needs-setup", stage: "Use the desktop app to prepare slide dependencies.", error: "", components: [] }),
+  preparePaperSlidesEnvironment: async () => { throw new Error("Use the desktop app to prepare slide dependencies."); },
+  cancelPaperSlidesEnvironment: async () => ({ cancelled: false }),
   validateResearchApp: async () => { throw new Error("App validation requires the desktop app."); },
   cancelResearchAppValidation: async () => ({ cancelled: false }),
   restoreResearchApp: async () => { throw new Error("App restoration requires the desktop app."); },
@@ -3075,7 +3078,7 @@ function App() {
     }
   }
 
-  async function submitPrompt(draft: string, requestedMode: ResearchMode = researchMode, requestedReasoningEffort: ReasoningEffort = reasoningEffort, requestedContextLength: ContextLength = contextLength, submittedContextOverride?: ContextAttachment[], researchSkill?: "idea-spark" | "paper-to-slides", backendOverride?: "codex" | "claude", forceNew = false, mineruToken?: string, composerSend?: ComposerSend): Promise<boolean> {
+  async function submitPrompt(draft: string, requestedMode: ResearchMode = researchMode, requestedReasoningEffort: ReasoningEffort = reasoningEffort, requestedContextLength: ContextLength = contextLength, submittedContextOverride?: ContextAttachment[], researchSkill?: "idea-spark" | "paper-to-slides", backendOverride?: "codex" | "claude", forceNew = false, mineruToken?: string, composerSend?: ComposerSend, slidesTemplate?: "light" | "dark"): Promise<boolean> {
     const question = draft.trim();
     const submittedContext = submittedContextOverride ?? contextItems;
     const hasPastedImage = submittedContext.some((item) => item.type === "image");
@@ -3097,7 +3100,7 @@ function App() {
     setEvents(selectedNativeBackend ? [] : [{ title: "Evidence synthesis", detail: "Reading workspace and knowledge context", state: "active" }]);
 
     try {
-      const result = await desktopBridge.runAgent({ prompt: requestPrompt, workspace: executionWorkspace, clientRunId: composerSend?.clientRunId, threadId: forceNew ? undefined : activeThreadId || undefined, projectId: activeProjectId || undefined, workspaceId: activeWorkspace?.id, visibility: threadVisibility, mode: requestedMode, researchSkill, mineruToken, reasoningEffort: requestedReasoningEffort, contextLength: requestedContextLength, contextItems: submittedContext, capabilities: { write: "ask", command: "ask" }, origin: "research", backend: backendOverride || selectedHarness, ...(remoteServerId && !researchSkill && (backendOverride || selectedHarness) === "codex" && ["research", "experiment-setup"].includes(requestedMode) ? { remoteServerId } : {}) });
+      const result = await desktopBridge.runAgent({ prompt: requestPrompt, workspace: executionWorkspace, clientRunId: composerSend?.clientRunId, threadId: forceNew ? undefined : activeThreadId || undefined, projectId: activeProjectId || undefined, workspaceId: activeWorkspace?.id, visibility: threadVisibility, mode: requestedMode, researchSkill, slidesTemplate, mineruToken, reasoningEffort: requestedReasoningEffort, contextLength: requestedContextLength, contextItems: submittedContext, capabilities: { write: "ask", command: "ask" }, origin: "research", backend: backendOverride || selectedHarness, ...(remoteServerId && !researchSkill && (backendOverride || selectedHarness) === "codex" && ["research", "experiment-setup"].includes(requestedMode) ? { remoteServerId } : {}) });
       if (composerSend) acceptComposerSend(composerSend, result.threadId);
       setThreads((current) => [result.thread, ...current.filter((thread) => thread.id !== result.threadId)]);
       setNativeStream((current) => current.threadId === result.threadId ? { threadId: "", events: [] } : current);
@@ -3663,7 +3666,7 @@ function App() {
     "data-charts": <DataChartsView active={mainSection === "data-charts"} />,
     "literature-review": <LiteratureReviewView key={`${workspace}:${activeProjectId || ""}`} bridge={desktopBridge} workspace={executionWorkspace} projectId={activeProjectId || ""} onLibraryImported={() => setLibraryRefreshVersion((version) => version + 1)} />,
     "data-analysis": <DataAnalysisView onAskAI={(text) => sendNoteToChat(text, "replace")} />,
-    "paper-to-slides": <PaperToSlidesView bridge={desktopBridge} workspace={executionWorkspace} busy={agentBusy} onStart={async ({ pdfPath, backend, language, length, instructions, mineruToken }) => {
+    "paper-to-slides": <PaperToSlidesView bridge={desktopBridge} workspace={executionWorkspace} busy={agentBusy} onStart={async ({ pdfPath, backend, language, length, instructions, mineruToken, template }) => {
       const staged = await desktopBridge.stagePaperToSlidesPdf(executionWorkspace, pdfPath);
       const submittedContext = [...composerSlot.session.context];
       const target = startNewTask();
@@ -3674,9 +3677,9 @@ function App() {
       currentComposerSlot.current = slot;
       const send: ComposerSend = { slot, owner: target.owner, dataRoot: workspace, draftKey: target.draftKey, clientRunId: `work-composer:paper-to-slides:${Date.now()}`, accepted: false };
       pendingComposerSend.current = send;
-      const prompt = [`Create a paper presentation using the bundled paper2slides skill.`, `Input PDF: ${JSON.stringify(staged)}`, `Slide and speaker-note language: ${language}.`, `Length: ${length}.`, `Use relevant original figures and tables; check visual quality and factual accuracy. Save an editable PPTX and report the output path.`, instructions ? `Additional user instructions: ${instructions}` : ""].filter(Boolean).join("\n");
+      const prompt = [`Create a paper presentation using the bundled paper2slides skill.`, `Input PDF: ${JSON.stringify(staged)}`, `Slide and speaker-note language: ${language}.`, `Length: ${length}.`, `Use the Archimedes ${template} PowerPoint template.`, `Use relevant original figures and tables; check visual quality and factual accuracy. Save an editable PPTX and report the output path.`, instructions ? `Additional user instructions: ${instructions}` : ""].filter(Boolean).join("\n");
       try {
-        const started = await submitPrompt(prompt, "free-chat", reasoningEffort, contextLength, submittedContext, "paper-to-slides", backend, true, mineruToken || undefined, send);
+        const started = await submitPrompt(prompt, "free-chat", reasoningEffort, contextLength, submittedContext, "paper-to-slides", backend, true, mineruToken || undefined, send, template);
         if (!started && !send.accepted) updateComposer(send.slot, (session) => ({ ...session, context: [...submittedContext, ...session.context.filter((item) => !submittedContext.some((submitted) => submitted.id === item.id))] }));
       } finally {
         if (pendingComposerSend.current === send) pendingComposerSend.current = null;

@@ -12,6 +12,7 @@ module.exports = {
     "dist/**/*", "electron/**/*", "shared/**/*", "server/**/*", "scripts/**/*", "package.json",
     "!electron/**/*.test.cjs", "!electron/figure-forge-upstream-*.mjs", "!server/**/*.test.cjs",
     "!**/.env", "!**/.env.*", "!**/*.log",
+    "!**/__pycache__/**/*", "!**/*.pyc",
   ],
   asarUnpack: ["node_modules/**/*.node", "node_modules/node-pty/**/*", "node_modules/@napi-rs/**/*"],
   extraResources: [{

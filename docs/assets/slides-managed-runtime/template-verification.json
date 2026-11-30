@@ -1,0 +1,18 @@
+[
+  {
+    "template": "light",
+    "slides": 16,
+    "nativeMastersPreserved": true,
+    "internalRelationshipsValid": true,
+    "speakerNotesPresent": true,
+    "convertedAndRasterized": true
+  },
+  {
+    "template": "dark",
+    "slides": 16,
+    "nativeMastersPreserved": true,
+    "internalRelationshipsValid": true,
+    "speakerNotesPresent": true,
+    "convertedAndRasterized": true
+  }
+]
