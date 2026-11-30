@@ -110,6 +110,31 @@ test("native quit confirmation keeps work on cancel and exits once after confirm
   assert.deepEqual({ dialogs, stopped, quit, work }, { dialogs: 3, stopped: 1, quit: 1, work: false });
 });
 
+test("quit guard waits for cleanup instead of quitting on its safety timeout", async () => {
+  const app = new EventEmitter();
+  let quits = 0, stopped = 0, releaseCleanup;
+  const beforeQuit = () => {
+    const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    app.emit("before-quit", event);
+    if (event.defaultPrevented) return;
+    app.emit("will-quit", event);
+    if (!event.defaultPrevented) quits++;
+  };
+  app.quit = beforeQuit;
+  installQuitGuard({
+    app,
+    dialog: { showMessageBox: async () => ({ response: 1 }) },
+    hasWork: () => true,
+    stopWork: async () => { stopped++; await new Promise(resolve => { releaseCleanup = resolve; }); },
+    timeoutMs: 5,
+  });
+  beforeQuit();
+  await pause(30);
+  assert.deepEqual({ stopped, quits }, { stopped: 1, quits: 0 });
+  releaseCleanup();
+  await eventually(() => quits === 1, "quit did not finish after cleanup");
+});
+
 test("main quit guard localizes cancellation, restores the window and awaits App-only validation", async () => {
   const source = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
   const start = source.indexOf("const QUIT_DIALOG_COPY");
