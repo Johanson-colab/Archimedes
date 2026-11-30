@@ -27,7 +27,7 @@ function listActiveRuns(domain) {
   return [...activeRuns.values()].filter(entry => !domain || entry.domain === domain).map(entry => entry.run);
 }
 
-function installQuitGuard({ app, dialog, hasWork, stopWork, restoreWindow, strings, timeoutMs = 2_000 }) {
+function installQuitGuard({ app, dialog, hasWork, stopWork, restoreWindow, strings }) {
   let asking = false;
   let allowQuit = false;
   let cleaning = false;
@@ -66,15 +66,12 @@ function installQuitGuard({ app, dialog, hasWork, stopWork, restoreWindow, strin
     event.preventDefault();
     if (cleaning) return;
     cleaning = true;
-    let timeout;
-    void Promise.race([
-      Promise.resolve().then(stopWork),
-      new Promise(resolve => { timeout = setTimeout(resolve, timeoutMs); }),
-    ]).catch(error => console.warn("Could not finish stopping active research:", error.message)).finally(() => {
-      clearTimeout(timeout);
-      cleaned = true;
-      app.quit();
-    });
+    void Promise.resolve().then(stopWork)
+      .catch(error => console.warn("Could not finish stopping active research:", error.message))
+      .finally(() => {
+        cleaned = true;
+        app.quit();
+      });
   });
 }
 
