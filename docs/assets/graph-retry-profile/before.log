@@ -1,0 +1,54 @@
+[research-graph] auto-build skipped: The graph extractor did not return a JSON object.
+✔ applyPatch creates a typed chain and records the source turn (48.606333ms)
+✔ applyPatch enriches an existing node with later plan fields (31.034667ms)
+✔ applyPatch reuses an existing node with the same kind and title (35.12575ms)
+✔ applyPatch rejects invalid parents, invalid edges, cycles and oversized patches (28.25675ms)
+✔ parseGraphPatch accepts fenced JSON surrounded by prose (0.444875ms)
+✔ native extraction uses read-only or plan permissions (0.092708ms)
+✔ maybeAutoBuild applies an API patch once and emits a graph update (34.736125ms)
+✔ experiment setup and Research mode record reported results without creating runs (69.403375ms)
+✔ maybeAutoBuild uses a transient native turn without touching the main thread (32.722209ms)
+✔ maybeAutoBuild ignores non-research, greeting and trivial turns (30.132125ms)
+✔ maybeAutoBuild retries one invalid API patch with a smaller request (31.36775ms)
+✔ maybeAutoBuild records a failure event when both API attempts fail (36.941625ms)
+✔ retry extracts only a failed completed turn and records success without duplicating nodes (43.860875ms)
+✖ graph extraction retry uses the profile recorded on the original turn (35.039833ms)
+✔ additional ideas preserve existing alternatives, including a reused idea (32.767875ms)
+✔ an explicit supersede retires an idea even without a full new round (32.146292ms)
+✔ a new question branch does not retire ideas under another question (34.852ms)
+✔ maybeAutoBuild reports superseded ideas in its graph update (46.506ms)
+✔ graphs are isolated per session and reject cross-session edges (36.278958ms)
+✔ extraction prompts support experiments in Research without promoting preparation to nodes (0.41775ms)
+✔ a completed API Research turn schedules a background graph build (59.24675ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 20
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1477.57775
+
+✖ failing tests:
+
+test at electron/research-graph-auto-build.test.cjs:454:1
+✖ graph extraction retry uses the profile recorded on the original turn (35.039833ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'Bearer default-key'
+  - 'Bearer profile-key'
+            ^
+  
+      at /Users/fei/Desktop/Archimedes/electron/research-graph-auto-build.test.cjs:471:14
+      at async withWorkspaceAsync (/Users/fei/Desktop/Archimedes/electron/research-graph-auto-build.test.cjs:29:12)
+      at async TestContext.<anonymous> (/Users/fei/Desktop/Archimedes/electron/research-graph-auto-build.test.cjs:455:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'Bearer default-key',
+    expected: 'Bearer profile-key',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
