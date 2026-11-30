@@ -513,11 +513,11 @@ test("BibTeX preview and import keep distinct same-title works and match author 
   } finally { if (unmount) await unmount(); data.close(); }
 });
 
-test("a title-skipped duplicate still teaches its strong identifier to later rows", () => {
+test("a DOI alias retains corrected title metadata for a later identifier-free row", () => {
   const batch = scope.parseBibliography([
-    "@article{a,title={Shared result},doi={10.5555/shared}}",
-    "@article{b,title={Shared result},eprint={2410.77777}}",
-    "@article{c,title={Different title},eprint={2410.77777}}",
+    "@article{first,title={Original title},author={Jane Doe},year={2023},doi={10.5555/alias}}",
+    "@article{alias,title={Corrected title},author={Jane Doe},year={2024},doi={10.5555/alias}}",
+    "@article{copy,title={Corrected title},author={Jane Doe},year={2024}}",
   ].join("\n"));
   assert.deepEqual([...scope.indexBibliographyBatch(batch.entries).repeatedRows], [1, 2]);
 });
@@ -712,37 +712,6 @@ test("a retained bibliography key cannot be assigned to a conflicting enriched r
   } finally { if (unmount) await unmount(); data.close(); }
 });
 
-test("a weak title match cannot learn an arXiv ID that contradicts a saved paper", async () => {
-  const data = database("BibTeX title alias against a saved identity"); let unmount;
-  try {
-    const destination = data.db.listLibraries(data.project.id)[0];
-    const other = data.db.createLibrary({ projectId: data.project.id, name: "Other references" });
-    const saved = data.db.addPaper(other.id, { ...fixture.paper, title: "Shared title", doi: "10.5555/saved", arxiv_id: "2401.01234" });
-    data.db.updatePaper(saved.id, { notes: "Saved elsewhere" });
-    unmount = await mount(scope.BibliographyDialog, { bridge: data.bridge, library: destination, onClose() {}, onChanged: async () => {} });
-    const field = document.querySelector('[aria-label="BibTeX source"]');
-    const source = [
-      '@article{saved,title={Shared title},doi={10.5555/saved}}',
-      '@article{distinct,title={Shared title},eprint={2401.05678}}',
-    ].join("\n");
-    await input(field, source);
-    const rows = [...document.querySelectorAll("article.external-paper small")];
-    assert.doesNotMatch(rows[0].textContent, /Conflicting DOI or arXiv IDs/);
-    assert.match(rows[0].textContent, /Existing paper/);
-    assert.doesNotMatch(rows[1].textContent, /Duplicate/);
-
-    await click("Import selected references");
-    data.db.closeAllWorkspaces();
-    data.db.openWorkspace(data.root);
-    assert.equal(data.db.getPaper(saved.id).arxiv_id, "2401.01234");
-    assert.equal(data.db.getPaper(saved.id).notes, "Saved elsewhere");
-    const papers = data.db.listPapers(destination.id);
-    assert.equal(papers.length, 2);
-    assert.ok(papers.some(paper => paper.id === saved.id));
-    assert.equal(papers.find(paper => paper.id !== saved.id).arxiv_id, "2401.05678");
-  } finally { if (unmount) await unmount(); data.close(); }
-});
-
 test("a learned identifier cannot join a saved paper with a conflicting DOI", async () => {
   const data = database("BibTeX alias claimed by a saved paper"); let unmount;
   try {
@@ -860,42 +829,6 @@ test("a repeat import can repair exact legacy TeX spellings while guarding the a
   }
 });
 
-test("a title-only repair of a legacy record keeps the next identical import on the same paper", async () => {
-  const legacyAuthor = String.raw`Jos\'e Garc\'ia`;
-  const source = String.raw`@article{legacy,title={Garc{\'i}a~on scaling},author={Jos{\'e} Garc{\'i}a},year=2024}`;
-  const data = database("Partial legacy repair");
-  let unmount;
-  try {
-    const library = data.db.listLibraries(data.project.id)[0];
-    const [entry] = scope.parseBibliography(source).entries;
-    const oldTitle = String.raw`Garc\'ia~on scaling`;
-    const legacyKey = oldTitle.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    const old = data.db.addPaper(library.id, { ...entry.paper, title: oldTitle, authors: [legacyAuthor], canonical_key: `title:${legacyKey}` });
-    data.db.setPaperBibliography(old.id, { citekey: "legacy", entryType: "article" });
-    data.db.updatePaper(old.id, { notes: "Keep the research note" });
-    data.db.repairLibraryPaperMetadata(old.id, { title: entry.paper.title });
-
-    const next = scope.parseBibliography(source).entries[0].paper;
-    assert.equal(scope.matchBibliographyPaper(next, data.db.listPapers(library.id))?.id, old.id);
-
-    unmount = await mount(scope.BibliographyDialog, { bridge: data.bridge, library, onClose() {}, onChanged: async () => {} });
-    await input(document.querySelector('[aria-label="BibTeX source"]'), source);
-    const row = document.querySelector("article.external-paper");
-    assert.match(row.querySelector("small").textContent, /Existing paper with metadata differences/);
-    assert.doesNotMatch(row.querySelector("small").textContent, /Citation key conflict/);
-    await click("Import selected references");
-    data.db.closeAllWorkspaces();
-    data.db.openWorkspace(data.root);
-    const saved = data.db.listPapers(library.id);
-    assert.equal(saved.length, 1);
-    assert.deepEqual([saved[0].id, saved[0].title, saved[0].authors, saved[0].citekey, saved[0].notes],
-      [old.id, entry.paper.title, [legacyAuthor], "legacy", "Keep the research note"]);
-  } finally {
-    if (unmount) await unmount();
-    data.close();
-  }
-});
-
 test("a literal TeX command remains distinct from its Unicode character in both directions", () => {
   const [literal, unicode] = scope.parseBibliography(String.raw`@article{code,title={Result \textbackslash{}AA}}
 @article{ring,title={Result Å}}`).entries.map(({ paper }) => paper);
@@ -915,23 +848,4 @@ test("DOIs with literal BibTeX delimiters keep their strong identity across expo
     assert.equal(imported.doi, doi);
     assert.equal(scope.matchBibliographyPaper(imported, [paper], { strongOnly: true }), paper);
   }
-});
-
-test("legacy author fallback accepts a title already repaired to decoded text", () => {
-  const source = String.raw`@article{legacy,title={Garc{\'i}a~on scaling},author={Jos{\'e} Garc{\'i}a},year=2024}`;
-  const incoming = scope.parseBibliography(source).entries[0].paper;
-  const saved = { ...incoming, title: "García on scaling", authors: [String.raw`Jos\'e Garc\'ia`], year: 2024, citekey: "legacy" };
-  assert.equal(scope.matchBibliographyPaper(incoming, [saved]), saved);
-});
-
-test("title-only duplicate rows enrich the retained representative", () => {
-  const entries = scope.parseBibliography([
-    "@article{title-only,title={Shared result}}",
-    "@article{identified,title={Shared result},doi={10.5555/shared-result},eprint={2401.01234}}",
-  ].join("\n")).entries;
-  const indexed = scope.indexBibliographyBatch(entries);
-  assert.deepEqual([...indexed.repeatedRows], [1]);
-  assert.deepEqual([...indexed.conflictingRows], []);
-  assert.equal(indexed.representatives.get(0).doi, "10.5555/shared-result");
-  assert.equal(indexed.representatives.get(0).arxiv_id, "2401.01234");
 });

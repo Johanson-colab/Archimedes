@@ -297,6 +297,9 @@ test("the actual preload preserves compile ownership and rejects writing over ne
   assert.equal(fs.readFileSync(path.join(workspace, "paper/main.tex"), "utf8"), "External editor version");
   const saved = await api.writeWorkspaceFile(workspace, "paper/main.tex", "Merged draft", "External editor version");
   assert.equal(saved.content, "Merged draft");
+  const created = await api.writeWorkspaceFile(workspace, "paper/new.bib", "@misc{new, title={New}}", "");
+  assert.equal(created.content, "@misc{new, title={New}}");
+  assert.throws(() => api.writeWorkspaceFile(workspace, "paper/new.bib", "Overwrite", ""), /The source changed on disk/);
 });
 
 test('Writing opens existing manuscripts before templates and restores the chosen document after remount', async t => {
@@ -504,6 +507,27 @@ test('compiling a root-level manuscript ignores an independent root-level draft'
   assert.equal(fs.readFileSync(path.join(f.a, 'a.tex'), 'utf8'), source('Root manuscript A'));
 });
 
+test('a root-level compile waits for a reachable input outside the main folder', async t => {
+  const gate = deferred();
+  let diskAtCompile = '';
+  const f = await fixture(t, {
+    write: async (_root, name) => { if (name === 'shared/section.tex') await gate.promise; },
+    compile: async (root, name) => { diskAtCompile = fs.readFileSync(path.join(root, 'shared/section.tex'), 'utf8'); return { ok: true, diagnostics: [], log: 'fixture compiler read actual input', duration_ms: 1 }; },
+  });
+  fs.mkdirSync(path.join(f.a, 'shared'));
+  fs.writeFileSync(path.join(f.a, 'shared/section.tex'), 'Original external section\n');
+  fs.writeFileSync(path.join(f.a, 'main.tex'), source('Root main').replace('\\begin{document}', '\\input{shared/section}\n\\begin{document}'));
+  await f.render(f.a, 1, 'main.tex'); await autoCompileOff();
+  await f.render(f.a, 2, 'shared/section.tex'); await autoCompileOff();
+  await edit('Latest external section\n', 'shared/section.tex');
+  await click('main.tex');
+  await click('Recompile');
+  assert.equal(f.compiles.length, 0, 'compiler ran before the reachable external input was saved');
+  gate.resolve();
+  await React.act(async () => { await gate.promise; await new Promise(resolve => setImmediate(resolve)); });
+  assert.equal(f.compiles.length, 1);
+  assert.equal(diskAtCompile, 'Latest external section\n');
+});
 
 test("projects sharing one execution folder restore their own manuscript selection", async t => {
   const options = { projectId: "project-a" }, f = await fixture(t, options);

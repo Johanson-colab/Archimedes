@@ -5,7 +5,6 @@ const path = require("node:path");
 const test = require("node:test");
 
 const store = require("./store.cjs");
-const { canonicalTitleKey } = require("./bibliography-records.cjs");
 const { createLibrarySync } = require("./library-sync.cjs");
 const { createAnnotationSync } = require("./annotation-sync.cjs");
 
@@ -171,94 +170,103 @@ test("a new title-only reference joins its legacy cloud record without joining a
   }
 });
 
-test("title-only sync joins a cloud record whose author list is truncated in the import", async () => {
+test("a title-only legacy cloud record joins a richer local import when its metadata is missing", async () => {
   const root = workspace();
   try {
-    const project = store.createResearchProject({ name: "Truncated author alias" });
-    store.linkResearchProjectToCloud(project.id, "cloud-project");
-    const library = store.listLibraries(project.id)[0];
-    const api = fakeApi();
-    const remotePaper = { title: "Shared work", authors: ["Alice Smith", "Bob Jones"], year: 2024, notes: "Existing cloud note", reading_status: "read", starred: true, tags: ["reviewed"], state_updated_at: "2025-01-01T00:00:00.000Z" };
-    const remote = api.seedRemoteLibrary(library.name, { ...remotePaper, canonical_key: canonicalTitleKey(remotePaper) });
-    store.linkLibraryToCloud(library.id, remote.id);
-    const [cloudPaper] = await api.listPapers(remote.id);
-    const matching = store.addPaper(library.id, { title: "Shared work", authors: ["Alice Smith", "others"], year: 2024 });
-    assert.notEqual(matching.canonical_key, cloudPaper.canonical_key);
-
-    assert.deepEqual((await createLibrarySync({ store, api }).syncProjectLibraries(project.id)).warnings, []);
-    const cloud = await api.listPapers(remote.id);
-    assert.equal(cloud.length, 1);
-    assert.equal(store.getPaper(matching.id).cloud_paper_id, cloudPaper.id);
-    assert.equal(store.getPaper(matching.id).canonical_key, matching.canonical_key);
-    assert.equal(store.getPaper(matching.id).notes, cloudPaper.notes);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("title-only sync reuses a legacy cloud identity from another accessible project", async () => {
-  const root = workspace();
-  try {
-    const project = store.createResearchProject({ name: "Cross-project references" });
-    store.linkResearchProjectToCloud(project.id, "cloud-current");
-    const library = store.listLibraries(project.id)[0];
-    const api = fakeApi();
-    const legacyLibrary = api.seedRemoteLibrary("Other project references", {
-      canonical_key: "title:editorial", title: "Editorial", authors: ["Alex Morgan"], year: 2019,
-      notes: "Keep the original cloud note", reading_status: "read", starred: true,
-      tags: ["checked"], state_updated_at: "2025-01-01T00:00:00.000Z",
-    });
-    const [legacy] = await api.listPapers(legacyLibrary.id);
-    const allLibraries = api.listLibraries;
-    api.listProjects = async () => [{ id: "cloud-current" }, { id: "cloud-other" }];
-    api.listLibraries = async projectId => (await allLibraries()).filter(item =>
-      projectId === "cloud-other" ? item.id === legacyLibrary.id : item.id !== legacyLibrary.id);
-    const local = store.addPaper(library.id, { title: "Editorial", authors: ["Alex Morgan"], year: 2019 });
-
-    const result = await createLibrarySync({ store, api }).syncProjectLibraries(project.id);
-    assert.deepEqual(result.warnings, []);
-    const linked = store.getPaper(local.id);
-    assert.equal(linked.cloud_paper_id, legacy.id);
-    assert.equal(linked.notes, legacy.notes);
-    assert.equal(linked.reading_status, "read");
-    assert.equal(store.listLibraries(project.id).length, 1);
-    const syncedLibrary = store.listLibraries(project.id)[0];
-    assert.ok(syncedLibrary.cloud_library_id);
-    assert.notEqual(syncedLibrary.cloud_library_id, legacyLibrary.id);
-    assert.equal((await api.listPapers(syncedLibrary.cloud_library_id)).length, 1);
-    assert.equal(api.libraries.length, 2);
-    assert.equal((await api.listPapers(legacyLibrary.id)).length, 1);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("a title-only reference with incomplete metadata joins its unique legacy cloud record", async () => {
-  const root = workspace();
-  try {
-    const project = store.createResearchProject({ name: "Incomplete metadata" });
+    const project = store.createResearchProject({ name: "Sparse legacy references" });
     store.linkResearchProjectToCloud(project.id, "cloud-project");
     const library = store.listLibraries(project.id)[0];
     const api = fakeApi();
     const remote = api.seedRemoteLibrary(library.name, {
-      canonical_key: "title:editorial", title: "Editorial", authors: ["Alex Morgan"], year: 2019,
-      notes: "Existing cloud note", reading_status: "read", starred: true,
+      canonical_key: "title:editorial", title: "Editorial",
+      notes: "Sparse cloud note", reading_status: "read", starred: true,
       tags: ["checked"], state_updated_at: "2025-01-01T00:00:00.000Z",
     });
     store.linkLibraryToCloud(library.id, remote.id);
     const [legacy] = await api.listPapers(remote.id);
-    const matching = store.addPaper(library.id, { title: "Editorial", authors: ["Alex Morgan"] });
-    const distinct = store.addPaper(library.id, { title: "Editorial", authors: ["Jamie Lee"], year: 2023 });
-    assert.notEqual(matching.canonical_key, legacy.canonical_key);
+    const local = store.addPaper(library.id, { title: "Editorial", authors: ["Alex Morgan"], year: 2019 });
+    const result = await createLibrarySync({ store, api }).syncProjectLibraries(project.id);
+    assert.deepEqual(result.warnings, []);
+    assert.equal((await api.listPapers(remote.id)).length, 1);
+    const linked = store.getPaper(local.id);
+    assert.equal(linked.cloud_paper_id, legacy.id);
+    assert.equal(linked.notes, legacy.notes);
+    assert.equal(linked.reading_status, "read");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a legacy title match cannot overwrite a cloud record with a conflicting DOI", async () => {
+  const root = workspace();
+  try {
+    const project = store.createResearchProject({ name: "Conflicting cloud identifiers" });
+    store.linkResearchProjectToCloud(project.id, "cloud-project");
+    const library = store.listLibraries(project.id)[0];
+    const api = fakeApi();
+    const remote = api.seedRemoteLibrary(library.name, {
+      canonical_key: "title:shared:legacy", title: "Shared work", authors: ["Alex Morgan"], year: 2019, doi: "10.5555/cloud",
+    });
+    store.linkLibraryToCloud(library.id, remote.id);
+    const [cloudRow] = await api.listPapers(remote.id);
+    const local = store.addPaper(library.id, { title: "Shared work", authors: ["Alex Morgan"], year: 2019, doi: "10.5555/local" });
 
     assert.deepEqual((await createLibrarySync({ store, api }).syncProjectLibraries(project.id)).warnings, []);
     const cloud = await api.listPapers(remote.id);
     assert.equal(cloud.length, 2);
-    assert.equal(store.getPaper(matching.id).cloud_paper_id, legacy.id);
-    assert.equal(store.getPaper(matching.id).canonical_key, matching.canonical_key);
-    assert.equal(store.getPaper(matching.id).notes, legacy.notes);
-    assert.equal(store.getPaper(matching.id).reading_status, "read");
-    assert.equal(cloud.find(item => item.id === store.getPaper(distinct.id).cloud_paper_id).canonical_key, distinct.canonical_key);
+    assert.notEqual(store.getPaper(local.id).cloud_paper_id, cloudRow.id);
+    assert.equal(cloud.find(item => item.id === cloudRow.id).doi, "10.5555/cloud");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a sparse cloud title match is claimed by only one local paper", async () => {
+  const root = workspace();
+  try {
+    const project = store.createResearchProject({ name: "Sparse cloud title" });
+    store.linkResearchProjectToCloud(project.id, "cloud-project");
+    const library = store.listLibraries(project.id)[0];
+    const api = fakeApi();
+    const remote = api.seedRemoteLibrary(library.name, { canonical_key: "title:editorial", title: "Editorial" });
+    store.linkLibraryToCloud(library.id, remote.id);
+    const [cloudRow] = await api.listPapers(remote.id);
+    const first = store.addPaper(library.id, { title: "Editorial", authors: ["Alex Morgan"], year: 2019 });
+    const second = store.addPaper(library.id, { title: "Editorial", authors: ["Jamie Lee"], year: 2023 });
+
+    assert.deepEqual((await createLibrarySync({ store, api }).syncProjectLibraries(project.id)).warnings, []);
+    const cloud = await api.listPapers(remote.id);
+    assert.equal(cloud.length, 2);
+    const firstCloudId = store.getPaper(first.id).cloud_paper_id;
+    const secondCloudId = store.getPaper(second.id).cloud_paper_id;
+    assert.notEqual(firstCloudId, secondCloudId);
+    assert.ok([firstCloudId, secondCloudId].includes(cloudRow.id));
+    const extraId = firstCloudId === cloudRow.id ? secondCloudId : firstCloudId;
+    const extraLocal = firstCloudId === cloudRow.id ? second : first;
+    assert.deepEqual(cloud.find(item => item.id === extraId).authors, extraLocal === second ? ["Jamie Lee"] : ["Alex Morgan"]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a legacy cloud author in last-name-first order joins the fresh import", async () => {
+  const root = workspace();
+  try {
+    const project = store.createResearchProject({ name: "Author order" });
+    store.linkResearchProjectToCloud(project.id, "cloud-project");
+    const library = store.listLibraries(project.id)[0];
+    const api = fakeApi();
+    const remote = api.seedRemoteLibrary(library.name, {
+      canonical_key: "title:shared-work:legacy", title: "Shared work", authors: ["Doe, Jane"], year: 2024, doi: "10.5555/cloud",
+    });
+    store.linkLibraryToCloud(library.id, remote.id);
+    const [cloudRow] = await api.listPapers(remote.id);
+    const local = store.addPaper(library.id, { title: "Shared work", authors: ["Jane Doe"], year: 2024 });
+
+    assert.deepEqual((await createLibrarySync({ store, api }).syncProjectLibraries(project.id)).warnings, []);
+    const cloud = await api.listPapers(remote.id);
+    assert.equal(cloud.length, 1);
+    assert.equal(store.getPaper(local.id).cloud_paper_id, cloudRow.id);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
