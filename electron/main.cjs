@@ -712,6 +712,17 @@ app.whenReady().then(async () => {
   agentBackendConfig.initialize(app.getPath("userData"));
   environmentVault = createEnvironmentVault({ directory: app.getPath("userData"), safeStorage });
   setEnvironmentVault(environmentVault);
+  const slidesEnvironment = require("./paper-slides-environment.cjs").initialize({
+    root: path.join(app.getPath("userData"), "paper-slides-runtime"), fetchImpl: (...args) => net.fetch(...args),
+    changed: state => { for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send("paper-to-slides:environment-changed", slidesStatus(state)); },
+  });
+  function slidesStatus(state) {
+    let codex = false, claude = false;
+    try { codex = require("./agent/codex-client.cjs").executableCandidates(agentBackendConfig.get().profiles.codex.binary || "codex").length > 0; } catch {}
+    try { claude = Boolean(require("./agent/native-process.cjs").nativeExecutable("claude", agentBackendConfig.get().profiles.claude.binary || "claude")); } catch {}
+    return { ...state, mineruConfigured: Boolean(environmentVault.get("MINERU_API_TOKEN") || process.env.MINERU_API_TOKEN), harnesses: { codex, claude } };
+  }
+  app.on("before-quit", () => slidesEnvironment.cancel());
   literatureHistory = createLiteratureHistory(app.getPath("userData"));
   webSearch.initializeWebSearch(app.getPath("userData"), environmentVault);
   // Passwords and reproduction tokens share one OS keychain-backed codec; both
@@ -1060,6 +1071,9 @@ app.whenReady().then(async () => {
     const workspace = resolveWorkspace(input.workspace || windowWorkspaces.get(event.sender.id));
     return require("./paper-to-slides.cjs").stagePdf(workspace, input.path);
   });
+  ipcMain.handle("paper-to-slides:environment", async () => slidesStatus(await slidesEnvironment.inspect()));
+  ipcMain.handle("paper-to-slides:prepare-environment", async () => slidesStatus(await slidesEnvironment.prepare()));
+  ipcMain.handle("paper-to-slides:cancel-environment", () => slidesEnvironment.cancel());
   ipcMain.handle("paper-review-app:choose-pdf", async (event) => {
     const browserWindow = BrowserWindow.fromWebContents(event.sender);
     const options = {
@@ -2140,6 +2154,9 @@ app.whenReady().then(async () => {
     }
     if (input.researchSkill != null && !["idea-spark", "paper-to-slides"].includes(input.researchSkill)) throw new Error("Unknown Research skill.");
     if (input.researchSkill === "paper-to-slides" && !["codex", "claude"].includes(selectedBackend)) throw new Error("Paper to Slides requires Codex or Claude Code.");
+    if (input.researchSkill === "paper-to-slides" && (await slidesEnvironment.inspect()).status !== "ready") throw new Error("Prepare the Paper to Slides environment before generating a presentation.");
+    if (input.researchSkill === "paper-to-slides" && !(input.mineruToken || environmentVault.get("MINERU_API_TOKEN") || process.env.MINERU_API_TOKEN)) throw new Error("Configure MINERU_API_TOKEN before starting this task.");
+    if (input.slidesTemplate != null && (input.researchSkill !== "paper-to-slides" || !["light", "dark"].includes(input.slidesTemplate))) throw new Error("Choose the Light or Dark Archimedes template.");
     if (input.researchSkill && input.origin !== "research") throw new Error("Research skills are available only in Work conversations.");
     if (input.mineruToken != null && (input.researchSkill !== "paper-to-slides" || typeof input.mineruToken !== "string" || input.mineruToken.length > 8192 || /[\r\n]/.test(input.mineruToken))) throw new Error("Invalid MinerU token.");
     const config = externalBackend ? null : modelConfig.getActiveModelConfig();
@@ -2153,6 +2170,7 @@ app.whenReady().then(async () => {
       externalBackend,
       remoteServer,
       researchSkill: input.researchSkill,
+      slidesTemplate: input.slidesTemplate,
       mineruToken: input.mineruToken || undefined,
       externalSignal,
       prompt: input.prompt.trim(),

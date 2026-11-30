@@ -1,0 +1,79 @@
+{
+  "version": "2026.11.30.1",
+  "python": "3.12.12",
+  "platforms": {
+    "darwin-arm64": {
+      "node": {
+        "url": "https://nodejs.org/dist/v22.21.1/node-v22.21.1-darwin-arm64.tar.gz",
+        "sha256": "c170d6554fba83d41d25a76cdbad85487c077e51fa73519e41ac885aa429d8af"
+      },
+      "uv": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.9.5/uv-aarch64-apple-darwin.tar.gz",
+        "sha256": "dc098ff224d78ed418e121fd374f655949d2c7031a70f6f6604eaf016a130433"
+      },
+      "libreoffice": {
+        "url": "https://download.documentfoundation.org/libreoffice/stable/26.8.3/mac/aarch64/LibreOffice_26.8.3_MacOS_aarch64.dmg",
+        "sha256": "de943203795e5057785f65515063e2db5eb60b0bb6d8e2534fec59e5cc5fb988"
+      }
+    },
+    "darwin-x64": {
+      "node": {
+        "url": "https://nodejs.org/dist/v22.21.1/node-v22.21.1-darwin-x64.tar.gz",
+        "sha256": "8e3dc89614debe66c2a6ad2313a1adb06eb37db6cd6c40d7de6f7d987f7d1afd"
+      },
+      "uv": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.9.5/uv-x86_64-apple-darwin.tar.gz",
+        "sha256": "58b1d4a25aa8ff99147c2550b33dcf730207fe7e0f9a0d5d36a1bbf36b845aca"
+      },
+      "libreoffice": {
+        "url": "https://download.documentfoundation.org/libreoffice/stable/26.8.3/mac/x86_64/LibreOffice_26.8.3_MacOS_x86-64.dmg",
+        "sha256": "bb3c35d628780510915ad9e759d7ed898094d7985d01b2181bd1d4ecd94fd159"
+      }
+    },
+    "win32-x64": {
+      "node": {
+        "url": "https://nodejs.org/dist/v22.21.1/node-v22.21.1-win-x64.zip",
+        "sha256": "3c624e9fbe07e3217552ec52a0f84e2bdc2e6ffa7348f3fdfb9fbf8f42e23fcf"
+      },
+      "uv": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.9.5/uv-x86_64-pc-windows-msvc.zip",
+        "sha256": "515dc53d7553f1357d0abc1f70acd921fbb9e30230b1d9a08737236daa6ee920"
+      },
+      "libreoffice": {
+        "url": "https://download.documentfoundation.org/libreoffice/stable/26.8.3/win/x86_64/LibreOffice_26.8.3_Win_x86-64.msi",
+        "sha256": "0e6918c273eabbdbbd800ee0dacbbf130a14c13c2e4cec861b06dd59e015bf94"
+      }
+    },
+    "linux-x64": {
+      "node": {
+        "url": "https://nodejs.org/dist/v22.21.1/node-v22.21.1-linux-x64.tar.gz",
+        "sha256": "219a152ea859861d75adea578bdec3dce8143853c13c5187f40c40e77b0143b2"
+      },
+      "uv": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.9.5/uv-x86_64-unknown-linux-gnu.tar.gz",
+        "sha256": "2cf10babba653310606f8b49876cfb679928669e7ddaa1fb41fb00ce73e64f66"
+      }
+    },
+    "linux-arm64": {
+      "node": {
+        "url": "https://nodejs.org/dist/v22.21.1/node-v22.21.1-linux-arm64.tar.gz",
+        "sha256": "c86830dedf77f8941faa6c5a9c863bdfdd1927a336a46943decc06a38f80bfb2"
+      },
+      "uv": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.9.5/uv-aarch64-unknown-linux-gnu.tar.gz",
+        "sha256": "9db0c2f6683099f86bfeea47f4134e915f382512278de95b2a0e625957594ff3"
+      }
+    }
+  },
+  "fonts": [
+    {
+      "file": "NotoSansSC[wght].ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "file": "OFL.txt",
+      "sha256": "babcfe66c8a098b2fa279bc724a3a342f8124f77ce18941fbcc1bbb39823cded"
+    }
+  ]
+}

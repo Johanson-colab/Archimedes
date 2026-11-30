@@ -287,7 +287,7 @@ interface ResearchDeskBridge {
     writeClipboardText: (text: string) => Promise<void>;
     readClipboardImage: () => Promise<ContextImage | null>;
     saveTask: (task: { prompt: string; response: string; status?: string }) => Promise<SavedTask>;
-    runAgent: (input: { prompt: string; workspace: string; paperId?: string; threadId?: string; projectId?: string; workspaceId?: string; visibility?: "project" | "private"; mode: ResearchMode; researchSkill?: "idea-spark" | "paper-to-slides"; mineruToken?: string; reasoningEffort?: ReasoningEffort; contextLength?: ContextLength; contextItems?: ContextAttachment[]; capabilities?: { write: "ask" | "deny"; command: "ask" | "deny" }; origin?: "research" | "paper"; backend?: AgentBackendConfig["backend"]; remoteServerId?: string; title?: string; clientRunId?: string }) => Promise<AgentRunResult>;
+    runAgent: (input: { prompt: string; workspace: string; paperId?: string; threadId?: string; projectId?: string; workspaceId?: string; visibility?: "project" | "private"; mode: ResearchMode; researchSkill?: "idea-spark" | "paper-to-slides"; slidesTemplate?: "light" | "dark"; mineruToken?: string; reasoningEffort?: ReasoningEffort; contextLength?: ContextLength; contextItems?: ContextAttachment[]; capabilities?: { write: "ask" | "deny"; command: "ask" | "deny" }; origin?: "research" | "paper"; backend?: AgentBackendConfig["backend"]; remoteServerId?: string; title?: string; clientRunId?: string }) => Promise<AgentRunResult>;
     getAgentBackendConfig: () => Promise<AgentBackendConfig>;
     detectHarnessCli: (input: { backend: string; binary?: string }) => Promise<HarnessCliInstallation>;
     installHarnessCli: (backend: string) => Promise<HarnessCliInstallation>;
@@ -341,6 +341,10 @@ interface ResearchDeskBridge {
     listPaperReviewPapers: (input?: { workspace?: string; projectId?: string }) => Promise<PaperReviewPaperSummary[]>;
     choosePaperReviewPdf: () => Promise<string>;
     stagePaperToSlidesPdf: (workspace: string, path: string) => Promise<string>;
+    paperSlidesEnvironment: () => Promise<PaperSlidesEnvironment>;
+    preparePaperSlidesEnvironment: () => Promise<PaperSlidesEnvironment>;
+    cancelPaperSlidesEnvironment: () => Promise<{ cancelled: boolean }>;
+    onPaperSlidesEnvironmentChanged?: (callback: (state: PaperSlidesEnvironment) => void) => () => void;
     createPaperReviewRun: (input: PaperReviewCreateInput) => Promise<{ runId: string; document: PaperReviewDocumentSummary | null; venue: { id: string; displayName: string; version: string }; model: string }>;
     getPaperReviewRun: (runId: string) => Promise<PaperReviewRunSummary | null>;
     listPaperReviewRuns: (input?: { projectId?: string; limit?: number }) => Promise<PaperReviewRunSummary[]>;
@@ -476,6 +480,17 @@ interface ResearchAppRuntimeStatus {
   error: string;
   logs: string;
 }
+interface PaperSlidesEnvironment {
+  mineruConfigured?: boolean;
+  harnesses?: { codex: boolean; claude: boolean };
+  status: "unchecked" | "needs-setup" | "preparing" | "ready" | "failed";
+  stage: string;
+  error: string;
+  bytes?: number;
+  verifiedAt?: string;
+  components: { name: string; ready: boolean; source: "managed" | "existing" | "missing" }[];
+}
+
 interface GeneratedResearchApp extends ResearchAppRuntimeStatus {
   id: string;
   name: string;
