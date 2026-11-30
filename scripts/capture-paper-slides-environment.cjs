@@ -29,7 +29,14 @@ if (process.versions.electron) {
           if (first) { first = false; return React.useState('/papers/example.pdf'); }
           return React.useState(initial === null ? { status: 'ready', stage: 'Environment ready', error: '', mineruConfigured: true, components: ['Python libraries', 'Node.js and slide renderer', 'LibreOffice converter'].map(name => ({ name, ready: true, source: 'managed' })) } : initial);
         } };
-        for (const [name, file] of Object.entries({ cover: 'slide-01.webp', motivation: 'slide-03.webp', architecture: 'slide-05.webp', collaboration: 'slide-09.webp', results: 'slide-14.webp', examples: 'slide-19.webp', training: 'slide-22.webp', evaluation: 'slide-24.webp', lightTemplate: 'template-light.webp', darkTemplate: 'template-dark.webp' })) scope[name] = 'data:image/webp;base64,' + fs.readFileSync(path.join(root, 'src/assets/paper-to-slides', file)).toString('base64');
+        const oldImages = { cover: 'slide-01.webp', motivation: 'slide-03.webp', architecture: 'slide-05.webp', collaboration: 'slide-09.webp', results: 'slide-14.webp', examples: 'slide-19.webp', training: 'slide-22.webp', evaluation: 'slide-24.webp' };
+        const newImages = Object.fromEntries(Array.from({ length: 13 }, (_, i) => { const n = String(i + 1).padStart(2, '0'); return [`example${n}`, `coworkos-${n}.webp`]; }));
+        const images = { ...(version === 'before' ? oldImages : newImages), lightTemplate: 'template-light.webp', darkTemplate: 'template-dark.webp' };
+        for (const [name, file] of Object.entries(images)) {
+          const asset = `src/assets/paper-to-slides/${file}`;
+          const bytes = version === 'before' ? execFileSync('git', ['show', `1b9f8c7:${asset}`], { cwd: root }) : fs.readFileSync(path.join(root, asset));
+          scope[name] = 'data:image/webp;base64,' + bytes.toString('base64');
+        }
         for (const name of ['InlineNotice', 'PaperToSlidesView']) {
           const source = read(`src/${name}.tsx`).replace(/^import[\s\S]*?;\r?\n/gm, '').replace(/export default function/g, 'function').replace(/export function/g, 'function');
           const { code } = await transformWithOxc(source, `${name}.tsx`, { jsx: { runtime: 'classic' } });
