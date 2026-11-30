@@ -2,21 +2,26 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, FileText, FolderOpen, LoaderCircle } from "lucide-react";
 import { useUISettings } from "./i18n";
 import { InlineNotice } from "./InlineNotice";
-import cover from "./assets/paper-to-slides/slide-01.webp";
-import motivation from "./assets/paper-to-slides/slide-03.webp";
-import architecture from "./assets/paper-to-slides/slide-05.webp";
-import collaboration from "./assets/paper-to-slides/slide-09.webp";
-import results from "./assets/paper-to-slides/slide-14.webp";
-import examples from "./assets/paper-to-slides/slide-19.webp";
-import training from "./assets/paper-to-slides/slide-22.webp";
-import evaluation from "./assets/paper-to-slides/slide-24.webp";
+import example01 from "./assets/paper-to-slides/coworkos-01.webp";
+import example02 from "./assets/paper-to-slides/coworkos-02.webp";
+import example03 from "./assets/paper-to-slides/coworkos-03.webp";
+import example04 from "./assets/paper-to-slides/coworkos-04.webp";
+import example05 from "./assets/paper-to-slides/coworkos-05.webp";
+import example06 from "./assets/paper-to-slides/coworkos-06.webp";
+import example07 from "./assets/paper-to-slides/coworkos-07.webp";
+import example08 from "./assets/paper-to-slides/coworkos-08.webp";
+import example09 from "./assets/paper-to-slides/coworkos-09.webp";
+import example10 from "./assets/paper-to-slides/coworkos-10.webp";
+import example11 from "./assets/paper-to-slides/coworkos-11.webp";
+import example12 from "./assets/paper-to-slides/coworkos-12.webp";
+import example13 from "./assets/paper-to-slides/coworkos-13.webp";
 import lightTemplate from "./assets/paper-to-slides/template-light.webp";
 import darkTemplate from "./assets/paper-to-slides/template-dark.webp";
 import "./paper-to-slides.css";
 
 type Harness = "codex" | "claude";
 type Props = { bridge: ResearchDeskBridge; workspace: string; busy: boolean; onStart: (input: { pdfPath: string; backend: Harness; language: string; length: string; instructions: string; mineruToken: string; template: "light" | "dark" }) => Promise<void> };
-const examplesList = [cover, motivation, architecture, collaboration, results, examples, training, evaluation];
+const examplesList = [example01, example02, example03, example04, example05, example06, example07, example08, example09, example10, example11, example12, example13];
 
 export default function PaperToSlidesView({ bridge, workspace, busy, onStart }: Props) {
   const { t } = useUISettings();

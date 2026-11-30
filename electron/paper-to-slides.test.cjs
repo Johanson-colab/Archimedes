@@ -55,7 +55,7 @@ test('page opens a PDF, switches example and sends the selected harness and sett
   const saved = Object.fromEntries(keys.map(key => [key, global[key]]));
   Object.assign(global, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
   const React = require('react'), { createRoot } = require('react-dom/client'), icons = require('lucide-react');
-  const scope = { React, ...React, ...icons, useUISettings: () => ({ t: key => key }), InlineNotice: ({children}) => React.createElement('div', null, children), lightTemplate: 'light.webp', darkTemplate: 'dark.webp', cover: 'cover.webp', motivation: 'motivation.webp', architecture: 'architecture.webp', collaboration: 'collaboration.webp', results: 'results.webp', examples: 'examples.webp', training: 'training.webp', evaluation: 'evaluation.webp' };
+  const scope = { React, ...React, ...icons, useUISettings: () => ({ t: key => key }), InlineNotice: ({children}) => React.createElement('div', null, children), lightTemplate: 'light.webp', darkTemplate: 'dark.webp', example01: 'coworkos-01.webp', example02: 'coworkos-02.webp', example03: 'coworkos-03.webp', example04: 'coworkos-04.webp', example05: 'coworkos-05.webp', example06: 'coworkos-06.webp', example07: 'coworkos-07.webp', example08: 'coworkos-08.webp', example09: 'coworkos-09.webp', example10: 'coworkos-10.webp', example11: 'coworkos-11.webp', example12: 'coworkos-12.webp', example13: 'coworkos-13.webp' };
   const source = fs.readFileSync(path.join(__dirname, '../src/PaperToSlidesView.tsx'), 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/export default /g, '');
   const { transformWithOxc } = await import('vite'); const { code } = await transformWithOxc(source, 'PaperToSlidesView.tsx', { jsx: { runtime: 'classic' } });
   const { PaperToSlidesView } = new Function(...Object.keys(scope), `${code}\nreturn {PaperToSlidesView};`)(...Object.values(scope));
@@ -64,7 +64,10 @@ test('page opens a PDF, switches example and sends the selected harness and sett
   try {
     await React.act(async () => root.render(React.createElement(PaperToSlidesView, { bridge: { choosePaperReviewPdf: async () => '/papers/a.pdf', paperSlidesEnvironment: async () => ({ status: 'ready', stage: '', error: '', components: [], mineruConfigured: true }) }, workspace: '/work', busy: false, onStart: async input => { submitted = input; } })));
     assert.ok(document.querySelector('.slides-primary').disabled);
-    await click(document.querySelector('[aria-label="Next slide"]')); assert.match(document.querySelector('.slides-gallery-frame img').src, /motivation/);
+    await click(document.querySelector('[aria-label="Next slide"]')); assert.match(document.querySelector('.slides-gallery-frame img').src, /coworkos-02/);
+    assert.equal(document.querySelectorAll('.slides-filmstrip button').length, 13);
+    await click(document.querySelector('[aria-label="Show example slide 13"]')); assert.match(document.querySelector('.slides-gallery-frame img').src, /coworkos-13/);
+    await click(document.querySelector('[aria-label="Next slide"]')); assert.match(document.querySelector('.slides-gallery-frame img').src, /coworkos-01/);
     await click(document.querySelector('.slides-secondary')); assert.match(document.querySelector('.slides-file-name').textContent, /a.pdf/);
     const select = document.querySelector('.slides-fields select');
     await React.act(async () => { select.value = 'claude'; select.dispatchEvent(new dom.window.Event('change', { bubbles: true })); });
