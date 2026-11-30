@@ -13,7 +13,7 @@ function fixture(handler) {
   child.stdout = new PassThrough();
   child.stderr = new PassThrough();
   child.exitCode = null;
-  child.kill = () => { child.exitCode = 0; child.emit("exit", 0); };
+  child.kill = () => { child.exitCode = 0; child.emit("exit", 0); child.emit("close", 0); };
   child.stdin = new Writable({ write(chunk, _encoding, callback) {
     handler(JSON.parse(chunk.toString()), (value) => child.stdout.write(`${JSON.stringify(value)}\n`), child);
     callback();
@@ -59,6 +59,146 @@ test("RPC timeouts do not replay and process exit rejects pending requests", asy
   const pending = client.request("thread/resume");
   child.kill();
   await assert.rejects(pending, /not replayed/);
+});
+
+test("Codex terminates its POSIX process group even after the leader exits", async t => {
+  const signals = [];
+  t.mock.method(process, "kill", (pid, signal) => { signals.push([pid, signal]); return true; });
+  const childKills = [];
+  const client = new CodexClient({ platform: "linux", terminationTimeout: 5 });
+  client.child = { pid: 43210, exitCode: 0, kill: signal => childKills.push(signal) };
+  client.terminate();
+  client.terminate();
+  assert.deepEqual(signals, [[-43210, "SIGTERM"]]);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(signals, [[-43210, "SIGTERM"], [-43210, "SIGKILL"]]);
+  assert.deepEqual(childKills, []);
+});
+
+test("Codex keeps the SIGKILL escalation alive until the transport closes", async t => {
+  const signals = [];
+  t.mock.method(process, "kill", (pid, signal) => { signals.push([pid, signal]); return true; });
+  const child = new EventEmitter();
+  child.pid = 43210; child.exitCode = 0; child.kill = () => {};
+  const client = new CodexClient({ platform: "linux", terminationTimeout: 30 });
+  client.child = child;
+  client.terminate();
+  assert.ok(client.terminationTimer);
+  assert.equal(client.terminationTimer.hasRef(), true);
+  child.emit("close");
+  assert.equal(client.terminationTimer, null);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.deepEqual(signals, [[-43210, "SIGTERM"]]);
+});
+
+test("Codex falls back to the owned child when the POSIX group is unavailable", async t => {
+  t.mock.method(process, "kill", () => { throw new Error("group unavailable"); });
+  const childKills = [];
+  const client = new CodexClient({ platform: "linux", terminationTimeout: 5 });
+  client.child = { pid: 43210, exitCode: null, kill: signal => childKills.push(signal) };
+  client.terminate();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(childKills, ["SIGTERM", "SIGKILL"]);
+});
+
+test("Codex terminates the owned Windows process tree and contains taskkill failures", async () => {
+  const helpers = [];
+  const calls = [];
+  const childKills = [];
+  const client = new CodexClient({
+    platform: "win32",
+    terminationTimeout: 5,
+    treeKillImpl: (...args) => {
+      calls.push(args);
+      const helper = new EventEmitter();
+      helper.kill = () => {};
+      helpers.push(helper);
+      return helper;
+    },
+  });
+  client.child = { pid: 3210, exitCode: 0, kill: signal => childKills.push(signal) };
+  client.terminate();
+  client.terminate();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].slice(0, 2), ["taskkill.exe", ["/PID", "3210", "/T", "/F"]]);
+  assert.deepEqual(calls[0][2], { shell: false, windowsHide: true, stdio: "ignore" });
+  helpers[0].emit("error", new Error("taskkill unavailable"));
+  assert.deepEqual(childKills, ["SIGKILL"]);
+});
+
+test("Codex does not repeat Windows termination after taskkill succeeds", () => {
+  const calls = [];
+  const childKills = [];
+  const client = new CodexClient({
+    platform: "win32",
+    treeKillImpl: (...args) => {
+      calls.push(args);
+      const helper = new EventEmitter();
+      helper.kill = () => {};
+      process.nextTick(() => helper.emit("close", 0));
+      return helper;
+    },
+  });
+  client.child = { pid: 3210, exitCode: null, kill: signal => childKills.push(signal) };
+  client.terminate();
+  client.close();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(childKills, []);
+});
+
+test("Codex contains a hung Windows taskkill helper", async () => {
+  const helperKills = [];
+  const childKills = [];
+  const client = new CodexClient({
+    platform: "win32",
+    terminationTimeout: 5,
+    treeKillImpl: () => {
+      const helper = new EventEmitter();
+      helper.kill = signal => helperKills.push(signal);
+      return helper;
+    },
+  });
+  client.child = { pid: 3210, exitCode: null, kill: signal => childKills.push(signal) };
+  client.terminate();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(helperKills, ["SIGKILL"]);
+  assert.deepEqual(childKills, ["SIGKILL"]);
+});
+
+test("Codex drains final stdout frames delivered after exit but before close", async () => {
+  let child;
+  const client = new CodexClient({ spawnImpl: () => child = fixture((message, send) => {
+    if (message.method === "initialize") send({ id: message.id, result: {} });
+  }) });
+  const messages = [];
+  client.on("message", message => messages.push(message));
+  await client.start();
+  const pending = client.request("thread/resume");
+  const requestId = client.nextId;
+  child.exitCode = 0;
+  child.emit("exit", 0);
+  child.stdout.write(`${JSON.stringify({ id: requestId, result: { thread: { id: "drained-thread" } } })}\n`);
+  child.stdout.write(`${JSON.stringify({ method: "turn/completed", params: { turn: { id: "drained-turn", status: "completed" } } })}\n`);
+  assert.deepEqual(await pending, { thread: { id: "drained-thread" } });
+  assert.equal(messages.at(-1).method, "turn/completed");
+  assert.equal(client.closed, false, "exit alone does not close the transport before stdio drains");
+  const closed = new Promise(resolve => client.once("closed", resolve));
+  child.emit("close", 0);
+  assert.match((await closed).message, /app-server exited/);
+});
+
+test("Codex bounds stdout draining when a descendant keeps the pipes open", async () => {
+  let child;
+  const client = new CodexClient({ requestTimeout: 50, stdioDrainTimeout: 5, spawnImpl: () => child = fixture((message, send) => {
+    if (message.method === "initialize") send({ id: message.id, result: {} });
+  }) });
+  await client.start();
+  const pending = client.request("thread/resume");
+  child.exitCode = 0;
+  child.emit("exit", 0);
+  await assert.rejects(pending, /app-server exited/);
+  assert.equal(client.closed, true);
+  child.emit("close", 0);
 });
 
 test("invalid and oversized protocol input fails closed", async () => {
