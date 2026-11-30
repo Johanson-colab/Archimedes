@@ -208,3 +208,19 @@ test("event polling returns only appended events and recovers turn order after a
   assert.equal(afterUndo.reset, true);
   assert.deepEqual(afterUndo.events, store.getResearchThread(thread.id).events);
 });
+
+test("event polling refreshes an existing event after a cloud payload rewrite", t => {
+  const { thread } = fixture(t);
+  const turn = addTurn(thread.id, "Question", "Answer");
+  const event = store.appendResearchEvent({ threadId: thread.id, turnId: turn.id, type: "note", payload: { text: "before" } });
+  const before = store.getResearchThread(thread.id);
+  store.applyCloudThread(thread.project_id, {
+    thread: before,
+    turns: before.turns,
+    events: [{ ...event, payload_json: JSON.stringify({ text: "after" }) }],
+  });
+  const refreshed = store.getResearchThreadEventChanges(thread.id, before.eventCursor);
+  assert.equal(refreshed.reset, true);
+  assert.deepEqual(refreshed.events.find((item) => item.id === event.id).payload, { text: "after" });
+  assert.deepEqual(store.getResearchThreadEventChanges(thread.id, refreshed.cursor).events, []);
+});
