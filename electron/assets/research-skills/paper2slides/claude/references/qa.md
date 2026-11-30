@@ -1,3 +1,13 @@
+## Archimedes managed environment
+
+When launched from Archimedes, use the absolute Python executable supplied in the task instructions instead of the upstream Conda prefixes below. Generate previews with:
+
+```bash
+<managed-python> -m scripts.export_preview <workdir>/output.pptx <workdir>/qa
+```
+
+This uses the verified LibreOffice converter and PDFium. Poppler is not required. Inspect the resulting slide PNGs before reporting visual QA complete. The legacy shell examples below apply only outside the managed runtime.
+
 # QA — the verification loop (self-contained)
 
 The QA protocol for Stage 5. This file is **self-contained**: the deck-rendering QA loop and the visual-subagent

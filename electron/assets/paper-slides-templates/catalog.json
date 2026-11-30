@@ -1,0 +1,917 @@
+{
+  "schemaVersion": 1,
+  "dimensions": {
+    "width": 12191365,
+    "height": 6858000
+  },
+  "templates": {
+    "light": {
+      "file": "light.pptx",
+      "sha256": "187c975076ac5f273246a43fd38a73f2c2aca3d6f1e68179cc121d8760e6f64a"
+    },
+    "dark": {
+      "file": "dark.pptx",
+      "sha256": "db52ef9462632c5338bda36307df9f79deacf957b4e26b26115e2a327b3bf285"
+    }
+  },
+  "layouts": {
+    "cover": {
+      "slide": 1,
+      "text": {
+        "section_label": {
+          "shape": "7",
+          "example": "PRODUCT OVERVIEW / 2026",
+          "max_chars": 178
+        },
+        "title": {
+          "shape": "8",
+          "example": "单击输入标题",
+          "max_chars": 30
+        },
+        "subtitle": {
+          "shape": "9",
+          "example": "单击输入副标题或一句话说明",
+          "max_chars": 84
+        },
+        "presenter": {
+          "shape": "14",
+          "example": "演讲人 / PRESENTER",
+          "max_chars": 134
+        },
+        "date": {
+          "shape": "15",
+          "example": "日期 / DATE",
+          "max_chars": 134
+        }
+      },
+      "images": {
+        "image1": {
+          "shape": "10",
+          "bounds": [
+            7086600,
+            1920240,
+            4233672,
+            2651760
+          ],
+          "required": false
+        }
+      },
+      "remove_shapes": [
+        "11",
+        "12"
+      ],
+      "page_shapes": []
+    },
+    "agenda": {
+      "slide": 2,
+      "text": {
+        "section_label": {
+          "shape": "8",
+          "example": "CONTENTS",
+          "max_chars": 47
+        },
+        "subtitle": {
+          "shape": "11",
+          "example": "在此输入目录说明。",
+          "max_chars": 174
+        },
+        "heading": {
+          "shape": "13",
+          "example": "单击输入章节标题",
+          "max_chars": 62
+        },
+        "body2": {
+          "shape": "14",
+          "example": "在此输入章节说明。",
+          "max_chars": 126
+        },
+        "heading2": {
+          "shape": "17",
+          "example": "单击输入章节标题",
+          "max_chars": 62
+        },
+        "body3": {
+          "shape": "18",
+          "example": "在此输入章节说明。",
+          "max_chars": 126
+        },
+        "heading3": {
+          "shape": "21",
+          "example": "单击输入章节标题",
+          "max_chars": 62
+        },
+        "body4": {
+          "shape": "22",
+          "example": "在此输入章节说明。",
+          "max_chars": 126
+        },
+        "heading4": {
+          "shape": "25",
+          "example": "单击输入章节标题",
+          "max_chars": 62
+        },
+        "body5": {
+          "shape": "26",
+          "example": "在此输入章节说明。",
+          "max_chars": 126
+        },
+        "title": {
+          "shape": "9",
+          "example": "目录",
+          "max_chars": 30
+        }
+      },
+      "images": {},
+      "remove_shapes": [],
+      "page_shapes": [
+        "28"
+      ]
+    },
+    "section": {
+      "slide": 3,
+      "text": {
+        "section_label": {
+          "shape": "8",
+          "example": "PART 01 / 章节",
+          "max_chars": 178
+        },
+        "subtitle": {
+          "shape": "10",
+          "example": "在此输入本章节的一句话说明。",
+          "max_chars": 199
+        },
+        "section_number": {
+          "shape": "6",
+          "example": "01",
+          "max_chars": 2
+        },
+        "title": {
+          "shape": "9",
+          "example": "单击输入章节标题",
+          "max_chars": 54
+        }
+      },
+      "images": {},
+      "remove_shapes": [],
+      "page_shapes": [
+        "11"
+      ]
+    },
+    "bullets": {
+      "slide": 4,
+      "text": {
+        "section_label": {
+          "shape": "6",
+          "example": "SECTION 01 / 内容",
+          "max_chars": 178
+        },
+        "title": {
+          "shape": "7",
+          "example": "单击输入标题",
+          "max_chars": 82
+        },
+        "subtitle": {
+          "shape": "8",
+          "example": "在此输入一句话说明。",
+          "max_chars": 187
+        },
+        "heading": {
+          "shape": "10",
+          "example": "单击输入要点标题",
+          "max_chars": 41
+        },
+        "body": {
+          "shape": "11",
+          "example": "在此输入要点说明文字。",
+          "max_chars": 180
+        },
+        "heading2": {
+          "shape": "14",
+          "example": "单击输入要点标题",
+          "max_chars": 41
+        },
+        "body2": {
+          "shape": "15",
+          "example": "在此输入要点说明文字。",
+          "max_chars": 180
+        },
+        "heading3": {
+          "shape": "18",
+          "example": "单击输入要点标题",
+          "max_chars": 41
+        },
+        "body3": {
+          "shape": "19",
+          "example": "在此输入要点说明文字。",
+          "max_chars": 180
+        },
+        "heading4": {
+          "shape": "22",
+          "example": "单击输入要点标题",
+          "max_chars": 41
+        },
+        "body4": {
+          "shape": "23",
+          "example": "在此输入要点说明文字。",
+          "max_chars": 180
+        },
+        "body5": {
+          "shape": "25",
+          "example": "在此输入补充说明。",
+          "max_chars": 184
+        }
+      },
+      "images": {},
+      "remove_shapes": [],
+      "page_shapes": [
+        "26"
+      ]
+    },
+    "image-text": {
+      "slide": 5,
+      "text": {
+        "section_label": {
+          "shape": "6",
+          "example": "SECTION 02 / 图文",
+          "max_chars": 178
+        },
+        "title": {
+          "shape": "7",
+          "example": "单击输入标题",
+          "max_chars": 82
+        },
+        "subtitle": {
+          "shape": "8",
+          "example": "在此输入一句话说明。",
+          "max_chars": 187
+        },
+        "heading": {
+          "shape": "10",
+          "example": "单击输入小标题",
+          "max_chars": 52
+        },
+        "body": {
+          "shape": "11",
+          "example": "在此输入说明文字。",
+          "max_chars": 189
+        },
+        "heading2": {
+          "shape": "13",
+          "example": "单击输入小标题",
+          "max_chars": 52
+        },
+        "body2": {
+          "shape": "14",
+          "example": "在此输入说明文字。",
+          "max_chars": 189
+        },
+        "heading3": {
+          "shape": "16",
+          "example": "单击输入小标题",
+          "max_chars": 52
+        },
+        "body3": {
+          "shape": "17",
+          "example": "在此输入说明文字。",
+          "max_chars": 189
+        },
+        "caption": {
+          "shape": "21",
+          "example": "图注 / CAPTION",
+          "max_chars": 163
+        }
+      },
+      "images": {
+        "image1": {
+          "shape": "18",
+          "bounds": [
+            5989320,
+            2331720,
+            5330952,
+            3328416
+          ],
+          "required": true
+        }
+      },
+      "remove_shapes": [
+        "19",
+        "20"
+      ],
+      "page_shapes": [
+        "22"
+      ]
+    },
+    "cards": {
+      "slide": 6,
+      "text": {
+        "section_label": {
+          "shape": "6",
+          "example": "SECTION 03 / 卡片",
+          "max_chars": 178
+        },
+        "title": {
+          "shape": "7",
+          "example": "单击输入标题",
+          "max_chars": 82
+        },
+        "subtitle": {
+          "shape": "8",
+          "example": "在此输入一句话说明。",
+          "max_chars": 187
+        },
+        "heading": {
+          "shape": "11",
+          "example": "单击输入小标题",
+          "max_chars": 41
+        },
+        "body": {
+          "shape": "12",
+          "example": "在此输入说明文字。",
+          "max_chars": 211
+        },
+        "heading2": {
+          "shape": "16",
+          "example": "单击输入小标题",
+          "max_chars": 41
+        },
+        "body3": {
+          "shape": "17",
+          "example": "在此输入说明文字。",
+          "max_chars": 211
+        },
+        "heading3": {
+          "shape": "21",
+          "example": "单击输入小标题",
+          "max_chars": 41
+        },
+        "body5": {
+          "shape": "22",
+          "example": "在此输入说明文字。",
+          "max_chars": 211
+        }
+      },
+      "images": {},
+      "remove_shapes": [],
+      "page_shapes": [
+        "24"
+      ]
+    },
+    "metrics": {
+      "slide": 7,
+      "text": {
+        "section_label": {
+          "shape": "6",
+          "example": "DATA / 数据",
+          "max_chars": 178
+        },
+        "title": {
+          "shape": "7",
+          "example": "单击输入标题",
+          "max_chars": 82
+        },
+        "subtitle": {
+          "shape": "8",
+          "example": "在此输入一句话说明。",
+          "max_chars": 187
+        },
+        "value": {
+          "shape": "9",
+          "example": "00",
+          "max_chars": 30
+        },
+        "metric": {
+          "shape": "10",
+          "example": "指标名称 / METRIC",
+          "max_chars": 98
+        },
+        "body": {
+          "shape": "11",
+          "example": "在此输入指标说明。",
+          "max_chars": 161
+        },
+        "value2": {
+          "shape": "13",
+          "example": "00",
+          "max_chars": 30
+        },
+        "metric2": {
+          "shape": "14",
+          "example": "指标名称 / METRIC",
+          "max_chars": 98
+        },
+        "body2": {
+          "shape": "15",
+          "example": "在此输入指标说明。",
+          "max_chars": 161
+        },
+        "value3": {
+          "shape": "17",
+          "example": "00",
+          "max_chars": 30
+        },
+        "metric3": {
+          "shape": "18",
+          "example": "指标名称 / METRIC",
+          "max_chars": 98
+        },
+        "body3": {
+          "shape": "19",
+          "example": "在此输入指标说明。",
+          "max_chars": 161
+        }
+      },
+      "images": {},
+      "remove_shapes": [],
+      "page_shapes": [
+        "20"
+      ]
+    },
+    "full-image": {
+      "slide": 8,
+      "text": {
+        "section_label": {
+          "shape": "6",
+          "example": "SECTION 04 / 大图",
+          "max_chars": 178
+        },
+        "title": {
+          "shape": "7",
+          "example": "单击输入标题",
+          "max_chars": 82
+        },
+        "subtitle": {
+          "shape": "8",
+          "example": "在此输入一句话说明。",
+          "max_chars": 187
+        },
+        "caption": {
+          "shape": "12",
+          "example": "图注 / CAPTION",
+          "max_chars": 253
+        }
+      },
+      "images": {
+        "image1": {
+          "shape": "9",
+          "bounds": [
+            868680,
+            2450592,
+            10454335,
+            3566160
+          ],
+          "required": true
+        }
+      },
+      "remove_shapes": [
+        "10",
+        "11"
+      ],
+      "page_shapes": [
+        "13"
+      ]
+    },
+    "quote": {
+      "slide": 9,
+      "text": {
+        "section_label": {
+          "shape": "7",
+          "example": "QUOTE / 引语",
+          "max_chars": 178
+        },
+        "quote": {
+          "shape": "8",
+          "example": "在此输入引语。",
+          "max_chars": 72
+        },
+        "body": {
+          "shape": "9",
+          "example": "在此输入引语的解释文字。",
+          "max_chars": 360
+        },
+        "attribution": {
+          "shape": "10",
+          "example": "—  姓名 / 职位",
+          "max_chars": 138
+        }
+      },
+      "images": {},
+      "remove_shapes": [],
+      "page_shapes": [
+        "11"
+      ]
+    },
+    "full-bleed": {
+      "slide": 10,
+      "text": {
+        "heading": {
+          "shape": "10",
+          "example": "图片标题 / IMAGE TITLE",
+          "max_chars": 61
+        },
+        "body": {
+          "shape": "11",
+          "example": "在此输入图片说明。",
+          "max_chars": 134
+        }
+      },
+      "images": {
+        "image1": {
+          "shape": "6",
+          "bounds": [
+            320040,
+            1005840,
+            11548872,
+            5715000
+          ],
+          "required": true
+        }
+      },
+      "remove_shapes": [
+        "7",
+        "8"
+      ],
+      "page_shapes": []
+    },
+    "dual-images": {
+      "slide": 11,
+      "text": {
+        "section_label": {
+          "shape": "6",
+          "example": "GALLERY / 双图",
+          "max_chars": 178
+        },
+        "title": {
+          "shape": "7",
+          "example": "单击输入标题",
+          "max_chars": 94
+        },
+        "subtitle": {
+          "shape": "8",
+          "example": "在此输入一句话说明。",
+          "max_chars": 187
+        },
+        "caption": {
+          "shape": "12",
+          "example": "图注 / CAPTION",
+          "max_chars": 154
+        },
+        "caption2": {
+          "shape": "16",
+          "example": "图注 / CAPTION",
+          "max_chars": 154
+        }
+      },
+      "images": {
+        "image1": {
+          "shape": "9",
+          "bounds": [
+            868680,
+            2514600,
+            5010912,
+            3127248
+          ],
+          "required": true
+        },
+        "image2": {
+          "shape": "13",
+          "bounds": [
+            6291072,
+            2514600,
+            5010912,
+            3127248
+          ],
+          "required": true
+        }
+      },
+      "remove_shapes": [
+        "10",
+        "11",
+        "14",
+        "15"
+      ],
+      "page_shapes": [
+        "17"
+      ]
+    },
+    "triple-images": {
+      "slide": 12,
+      "text": {
+        "section_label": {
+          "shape": "6",
+          "example": "GALLERY / 三图",
+          "max_chars": 178
+        },
+        "title": {
+          "shape": "7",
+          "example": "单击输入标题",
+          "max_chars": 94
+        },
+        "subtitle": {
+          "shape": "8",
+          "example": "在此输入一句话说明。",
+          "max_chars": 187
+        },
+        "caption": {
+          "shape": "13",
+          "example": "图注 / CAPTION",
+          "max_chars": 99
+        },
+        "caption2": {
+          "shape": "18",
+          "example": "图注 / CAPTION",
+          "max_chars": 99
+        },
+        "caption3": {
+          "shape": "23",
+          "example": "图注 / CAPTION",
+          "max_chars": 99
+        },
+        "body": {
+          "shape": "24",
+          "example": "在此输入整组图片的说明。",
+          "max_chars": 251
+        }
+      },
+      "images": {
+        "image1": {
+          "shape": "10",
+          "bounds": [
+            868680,
+            2560320,
+            3246120,
+            2029968
+          ],
+          "required": true
+        },
+        "image2": {
+          "shape": "15",
+          "bounds": [
+            4462272,
+            2560320,
+            3246120,
+            2029968
+          ],
+          "required": true
+        },
+        "image3": {
+          "shape": "20",
+          "bounds": [
+            8055864,
+            2560320,
+            3246120,
+            2029968
+          ],
+          "required": true
+        }
+      },
+      "remove_shapes": [
+        "11",
+        "12",
+        "16",
+        "17",
+        "21",
+        "22"
+      ],
+      "page_shapes": [
+        "25"
+      ]
+    },
+    "gallery": {
+      "slide": 13,
+      "text": {
+        "section_label": {
+          "shape": "6",
+          "example": "GALLERY / 图库",
+          "max_chars": 178
+        },
+        "title": {
+          "shape": "7",
+          "example": "单击输入标题",
+          "max_chars": 109
+        }
+      },
+      "images": {
+        "image1": {
+          "shape": "8",
+          "bounds": [
+            868680,
+            1874519,
+            3246120,
+            1828800
+          ],
+          "required": true
+        },
+        "image2": {
+          "shape": "11",
+          "bounds": [
+            4462272,
+            1874519,
+            3246120,
+            1828800
+          ],
+          "required": true
+        },
+        "image3": {
+          "shape": "14",
+          "bounds": [
+            8055864,
+            1874519,
+            3246120,
+            1828800
+          ],
+          "required": true
+        },
+        "image4": {
+          "shape": "17",
+          "bounds": [
+            868680,
+            3886200,
+            3246120,
+            1828800
+          ],
+          "required": true
+        },
+        "image5": {
+          "shape": "20",
+          "bounds": [
+            4462272,
+            3886200,
+            3246120,
+            1828800
+          ],
+          "required": true
+        },
+        "image6": {
+          "shape": "23",
+          "bounds": [
+            8055864,
+            3886200,
+            3246120,
+            1828800
+          ],
+          "required": true
+        }
+      },
+      "remove_shapes": [
+        "9",
+        "10",
+        "12",
+        "13",
+        "15",
+        "16",
+        "18",
+        "19",
+        "21",
+        "22",
+        "24",
+        "25"
+      ],
+      "page_shapes": [
+        "26"
+      ]
+    },
+    "screenshot": {
+      "slide": 14,
+      "text": {
+        "section_label": {
+          "shape": "6",
+          "example": "SCREENSHOT / 截图标注",
+          "max_chars": 178
+        },
+        "title": {
+          "shape": "7",
+          "example": "单击输入标题",
+          "max_chars": 94
+        },
+        "subtitle": {
+          "shape": "8",
+          "example": "在此输入一句话说明。",
+          "max_chars": 187
+        },
+        "heading": {
+          "shape": "13",
+          "example": "标注标题",
+          "max_chars": 39
+        },
+        "body": {
+          "shape": "14",
+          "example": "在此输入标注说明。",
+          "max_chars": 144
+        },
+        "heading2": {
+          "shape": "17",
+          "example": "标注标题",
+          "max_chars": 39
+        },
+        "body2": {
+          "shape": "18",
+          "example": "在此输入标注说明。",
+          "max_chars": 144
+        },
+        "heading3": {
+          "shape": "21",
+          "example": "标注标题",
+          "max_chars": 39
+        },
+        "body3": {
+          "shape": "22",
+          "example": "在此输入标注说明。",
+          "max_chars": 144
+        }
+      },
+      "images": {
+        "image1": {
+          "shape": "9",
+          "bounds": [
+            868680,
+            2468880,
+            7040880,
+            3794760
+          ],
+          "required": true
+        }
+      },
+      "remove_shapes": [
+        "10",
+        "11"
+      ],
+      "page_shapes": [
+        "24"
+      ]
+    },
+    "figure": {
+      "slide": 15,
+      "text": {
+        "section_label": {
+          "shape": "6",
+          "example": "FIGURE 01 / 图",
+          "max_chars": 178
+        },
+        "title": {
+          "shape": "7",
+          "example": "单击输入图标题",
+          "max_chars": 65
+        },
+        "caption": {
+          "shape": "11",
+          "example": "图注：在此输入图表说明。",
+          "max_chars": 232
+        },
+        "source": {
+          "shape": "12",
+          "example": "SOURCE: 在此输入来源。",
+          "max_chars": 320
+        }
+      },
+      "images": {
+        "image1": {
+          "shape": "8",
+          "bounds": [
+            1691640,
+            1965960,
+            8823960,
+            3566160
+          ],
+          "required": true
+        }
+      },
+      "remove_shapes": [
+        "9",
+        "10"
+      ],
+      "page_shapes": [
+        "13"
+      ]
+    },
+    "closing": {
+      "slide": 16,
+      "text": {
+        "section_label": {
+          "shape": "6",
+          "example": "THANK YOU / 结束",
+          "max_chars": 178
+        },
+        "title": {
+          "shape": "7",
+          "example": "谢谢",
+          "max_chars": 30
+        },
+        "subtitle": {
+          "shape": "8",
+          "example": "THANK YOU",
+          "max_chars": 96
+        },
+        "body": {
+          "shape": "9",
+          "example": "问题与讨论 / Q&A",
+          "max_chars": 83
+        }
+      },
+      "images": {},
+      "remove_shapes": [],
+      "page_shapes": [
+        "18"
+      ]
+    }
+  }
+}

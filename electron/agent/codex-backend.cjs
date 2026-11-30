@@ -140,13 +140,13 @@ async function answerNativeQuestion(localThreadId, questionId, answers) {
   return { answered: true };
 }
 
-async function nativeSession({ config, workspace, thread, turn, contextItems = [], researchSkill, nativeSkill, mineruToken, experimentBridgeInstructions = "", experimentDynamicTools = [], invokeExperimentTool = null, signal = new AbortController().signal, emit = () => {}, recordEvent = () => {}, approve = async () => false, bindings, Client = CodexClient, timeoutMs, compaction = false, ephemeral = false, disableSharedEnvironment = false, runtimeId = thread.id }) {
+async function nativeSession({ config, workspace, thread, turn, contextItems = [], researchSkill, slidesTemplate, nativeSkill, mineruToken, experimentBridgeInstructions = "", experimentDynamicTools = [], invokeExperimentTool = null, signal = new AbortController().signal, emit = () => {}, recordEvent = () => {}, approve = async () => false, bindings, Client = CodexClient, timeoutMs, compaction = false, ephemeral = false, disableSharedEnvironment = false, runtimeId = thread.id }) {
   const root = fs.realpathSync(workspace);
   const policy = nativePolicy(config, root);
   const attachments = nativeContext(contextItems);
   const previousTurnId = compaction ? thread.turns?.at(-1)?.id : (thread.turns || []).filter(item => item.id !== turn.id).at(-1)?.id || null;
   const binding = bindings.get();
-  const resume = canResume(binding, { workspace: root, model: config.model, previousTurnId });
+  let resume = canResume(binding, { workspace: root, model: config.model, previousTurnId });
   if (ephemeral && (resume || compaction)) throw new Error('Temporary Codex tasks cannot resume or compact a saved session.');
   if (compaction && !resume) {
     let reason;
@@ -162,15 +162,29 @@ async function nativeSession({ config, workspace, thread, turn, contextItems = [
   if (resume && Array.from(activeNativeRuns.values()).some(run => run.bindingId === binding.native_thread_id)) {
     throw new NativeSessionBusyError('codex');
   }
-  const prompt = compaction ? null : userPrompt(thread, turn, resume, attachments, experimentBridgeInstructions);
+  let prompt = compaction ? null : userPrompt(thread, turn, resume, attachments, experimentBridgeInstructions);
   if (signal.aborted) throw new Error('Codex turn interrupted before skill setup.');
   if (nativeSkill && (nativeSkill !== 'paper-deep-reading' || researchSkill)) throw new Error('Unsupported native skill.');
   const skill = compaction ? null : nativeSkill === 'paper-deep-reading'
     ? { skillName: 'paper-deep-reading', skillFile: path.join(__dirname, '../assets/research-skills/paper-deep-reading/SKILL.md') }
-    : prepareResearchSkill({ workspace: root, backend: 'codex', thread, requested: researchSkill, emit, recordEvent });
+    : prepareResearchSkill({ workspace: root, backend: 'codex', thread, requested: researchSkill, slidesTemplate, emit, recordEvent });
+  const slideRuntime = require('../paper-slides-environment.cjs').current();
+  const slidePreview = skill?.skill === 'paper-to-slides' && slideRuntime ? require('../paper-slides-preview-tool.cjs').createPreviewTool({ workspace: root, runtime: slideRuntime, approve }) : null;
+  const dynamicTools = [...experimentDynamicTools, ...(slidePreview ? [slidePreview.definition] : [])];
+  const invokeDynamicTool = async (name, args, toolSignal) => {
+    if (slidePreview && name === slidePreview.definition.name) return slidePreview.invoke(args, toolSignal);
+    if (typeof invokeExperimentTool === 'function') return invokeExperimentTool(name, args, toolSignal);
+    throw new Error('Unknown native tool.');
+  };
+  if (slidePreview && resume && !(thread.events || []).some(event => event.type === 'slides_preview_tool' && event.payload?.nativeThreadId === binding.native_thread_id)) {
+    resume = false;
+    prompt = userPrompt(thread, turn, false, attachments, experimentBridgeInstructions);
+    emit({ type: 'status', title: 'Paper to Slides tools updated', detail: 'Continuing with the saved conversation context in a new native session.' });
+  }
   const ideaSpark = ideaSparkControls(researchSkill);
-  const developerInstructions = skill?.instructions || ideaSpark.developerInstructions;
-  const launchEnv = { ...(!disableSharedEnvironment && !ephemeral && !compaction ? getSharedEnvironment() : {}), ...(mineruToken ? { MINERU_API_TOKEN: mineruToken } : {}) };
+  const developerInstructions = (skill?.instructions || ideaSpark.developerInstructions || '') + (slidePreview ? '\nFor PDF/PNG preview, call archimedes_export_slides_preview with pptxPath and outputDirectory. This explicit host capability uses a verified converter after one-operation approval. Do not run LibreOffice through the Codex shell or request a broader sandbox grant for conversion.' : '');
+  const slideEnv = skill?.skill === 'paper-to-slides' ? await require('../paper-slides-environment.cjs').current()?.launchEnvironment() : null;
+  const launchEnv = { ...(!disableSharedEnvironment && !ephemeral && !compaction ? getSharedEnvironment() : {}), ...slideEnv, ...(skill?.templateFile ? { ARCHIMEDES_SLIDES_TEMPLATE: skill.templateFile, ARCHIMEDES_SLIDES_CATALOG: skill.catalogFile } : {}), ...(mineruToken ? { MINERU_API_TOKEN: mineruToken } : {}) };
   const client = new Client({ binary: config.binary, appServerArgs: ideaSpark.appServerArgs, ...(Object.keys(launchEnv).length ? { env: launchEnv } : {}) });
   const events = createNativeEvents({ emit, recordEvent, onError: (error) => {
     try { finish(error); }
@@ -206,12 +220,12 @@ async function nativeSession({ config, workspace, thread, turn, contextItems = [
     if (client.closed || active.resolvedRequests.has(id)) return;
     if (active.settled || signal.aborted || compaction) return client.unsupported(id);
     if (params.threadId !== active.nativeThreadId || !active.nativeTurnId || params.turnId !== active.nativeTurnId) return client.unsupported(id);
-    if (method === 'item/tool/call' && typeof invokeExperimentTool === 'function' && Array.isArray(experimentDynamicTools)) {
-      const allowed = experimentDynamicTools.some(tool => tool.name === params.tool);
+    if (method === 'item/tool/call' && dynamicTools.length) {
+      const allowed = dynamicTools.some(tool => tool.name === params.tool);
       if (!allowed || params.namespace != null || !params.arguments || typeof params.arguments !== 'object' || Array.isArray(params.arguments)) return client.unsupported(id);
       const expectedTurnId = active.nativeTurnId;
       try {
-        const result = await invokeExperimentTool(params.tool, params.arguments, signal);
+        const result = await invokeDynamicTool(params.tool, params.arguments, signal);
         if (!active.settled && !signal.aborted && active.nativeTurnId === expectedTurnId && !client.closed) client.respond(id, { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify(result) }] });
       } catch (error) {
         if (!active.settled && !signal.aborted && active.nativeTurnId === expectedTurnId && !client.closed) client.respond(id, { success: false, contentItems: [{ type: 'inputText', text: String(error?.message || error).slice(0, 2000) }] });
@@ -308,10 +322,11 @@ async function nativeSession({ config, workspace, thread, turn, contextItems = [
     await validateNativeChoice(client, config, root);
     // Native history stays in Codex. Hydrating every historical tool output
     // here can overflow the protocol frame before compaction even starts.
-    const result = await client.request(resume ? 'thread/resume' : 'thread/start', { ...policy.setup, ...(ephemeral ? { ephemeral: true } : {}), ...(developerInstructions ? { developerInstructions } : {}), ...(resume ? { threadId: binding.native_thread_id, excludeTurns: true } : experimentDynamicTools.length ? { dynamicTools: experimentDynamicTools } : {}) });
+    const result = await client.request(resume ? 'thread/resume' : 'thread/start', { ...policy.setup, ...(ephemeral ? { ephemeral: true } : {}), ...(developerInstructions ? { developerInstructions } : {}), ...(resume ? { threadId: binding.native_thread_id, excludeTurns: true } : dynamicTools.length ? { dynamicTools } : {}) });
     if (ephemeral && result?.thread?.ephemeral !== true) throw new Error('This Codex version did not confirm a temporary session. Update Codex and retry; no graph extraction prompt was sent.');
     active.nativeThreadId = result?.thread?.id;
     if (!active.nativeThreadId) throw new Error('Codex did not return a thread ID.');
+    if (slidePreview && !resume) recordEvent({ type: 'slides_preview_tool', payload: { nativeThreadId: active.nativeThreadId, version: 1 } });
     if (resume && active.nativeThreadId !== binding.native_thread_id) throw new Error('Codex returned a different native thread while resuming. No request was replayed.');
     active.bindingId = active.nativeThreadId;
     if (active.settled || signal.aborted) throw new Error('Codex operation ended before it could start.');
