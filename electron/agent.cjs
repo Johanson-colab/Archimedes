@@ -27,6 +27,7 @@ const { fetchModelWithRetry } = require("./agent/model-retry.cjs");
 const { boundActiveContext } = require("./agent/active-context.cjs");
 const { discoverSkills, readSkillResource } = require("./agent/api-skills.cjs");
 const creatorCapabilities = require("./agent/creator-capabilities.cjs");
+const appAccess = require("./agent/research-app-access.cjs");
 const { prepareResearchSkill } = require("./agent/research-skills.cjs");
 const graphAutoBuild = require("./research-graph/auto-build.cjs");
 const researchGraph = require("./research-graph/service.cjs");
@@ -518,7 +519,7 @@ tools.push(
 
 function createToolRegistry() {
   const registry = new ToolRegistry();
-  for (const definition of [...tools, ...creatorCapabilities.toolDefinitions]) registry.register({ definition, source: "builtin", execute: (context, args) => executeBuiltInTool(context, args) });
+  for (const definition of [...tools, ...creatorCapabilities.toolDefinitions, ...appAccess.toolDefinitions]) registry.register({ definition, source: "builtin", execute: (context, args) => executeBuiltInTool(context, args) });
   return registry;
 }
 const defaultToolRegistry = createToolRegistry();
@@ -776,9 +777,16 @@ async function waitForExperimentRun(runId, timeoutSeconds = 20) {
   return { ...run, log_tail: log.text };
 }
 
-async function executeBuiltInTool({ root, taskId, threadId, turnId, call, emit, contextItems, foundPapers, pdfCache, signal, capabilities = DEFAULT_CAPABILITIES, browser, config, recordEvent = () => {}, registry = defaultToolRegistry, researchRun, reasoningEffort, mode = "standard", isRequestActive = () => true, dataStore = defaultStore.currentStore() }, args) {
+async function executeBuiltInTool({ root, taskId, threadId, turnId, call, emit, contextItems, foundPapers, pdfCache, signal, capabilities = DEFAULT_CAPABILITIES, browser, config, recordEvent = () => {}, registry = defaultToolRegistry, researchRun, reasoningEffort, mode = "standard", appReadsAllowed = false, isRequestActive = () => true, dataStore = defaultStore.currentStore() }, args) {
   const store = dataStore;
   const name = call.function.name;
+
+  if (appAccess.TOOL_NAMES.has(name)) {
+    if (!appReadsAllowed) throw new Error("Research App reads are unavailable on this surface.");
+    const thread = store.getResearchThread(threadId);
+    if (thread.kind !== "research") throw new Error("Research App reads are available in the main Work conversation only.");
+    return { content: JSON.stringify(appAccess.invoke(name, args, { workspace: root, projectId: thread.project_id, dataStore: store, signal })) };
+  }
 
   if (creatorCapabilities.TOOL_NAMES.has(name)) return { content: JSON.stringify(creatorCapabilities.invokeCreatorTool(name, args, mode)) };
 
@@ -1488,6 +1496,8 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
   else externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
   const actions = [];
   let experimentBridge = null;
+  let appReadBridge = null;
+  const appReadsAllowed = !transient && origin === "research" && Boolean(thread.project_id);
   let experimentToolsUsed = false;
   activeRuns.set(runtimeId, controller);
 
@@ -1543,6 +1553,29 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
       return finish(response, "needs_configuration");
     }
     if (externalBackend) {
+      const invokeAppReadTool = async (name, args, requestSignal) => {
+        if (!appReadsAllowed || !appAccess.TOOL_NAMES.has(name)) throw new Error("Research App reads are unavailable for this turn.");
+        const result = await executeTool({ root: workspace, taskId: task.id, threadId: thread.id, turnId: turn.id,
+          call: { id: randomUUID(), function: { name, arguments: JSON.stringify(args) } },
+          signal: requestSignal || controller.signal, emit: emitTurn, recordEvent, dataStore, appReadsAllowed, registry: toolRegistry });
+        return JSON.parse(result.content);
+      };
+      let researchAppReadInstructions = "";
+      const researchAppDynamicTools = appReadsAllowed && externalBackend.backend === "codex"
+        ? appAccess.toolDefinitions.map(item => ({ type: "function", name: item.function.name, description: item.function.description, inputSchema: item.function.parameters })) : [];
+      if (appReadsAllowed) {
+        researchAppReadInstructions = appAccess.instructions;
+        if (externalBackend.backend !== "codex") {
+          try {
+            appReadBridge = await createExperimentBridge({ workspace, signal: controller.signal, invoke: invokeAppReadTool, mode: "apps" });
+            researchAppReadInstructions += "\n" + appReadBridge.instructions;
+          } catch (error) {
+            if (controller.signal.aborted) throw error;
+            researchAppReadInstructions = "Research App read access is unavailable in this turn. Do not inspect internal databases or claim to have read App content.";
+            emitTurn({ type: "status", title: "Research App access unavailable", detail: error.message });
+          }
+        }
+      }
       const approveNative = async (payload) => {
         if (controller.signal.aborted || !hasClaimedSurface(runtimeId)) return false;
         const { signal: approvalSignal, ...actionPayload } = payload;
@@ -1622,6 +1655,7 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
       const nativeResponse = await runNative({
         config: externalBackend, workspace, thread: store.getResearchThread(thread.id), turn, contextItems, researchSkill, slidesTemplate, mineruToken, runtimeId,
         experimentBridgeInstructions, experimentDynamicTools, invokeExperimentTool: liveNativeAllowed ? invokeExperimentTool : null,
+        researchAppReadInstructions, researchAppDynamicTools, invokeAppReadTool: appReadsAllowed ? invokeAppReadTool : null,
         signal: controller.signal, emit: emitTurn, recordEvent, bindings: store.nativeAgentBindings(thread.id),
         approve: approveNative,
       });
@@ -1671,6 +1705,7 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
       recordEvent({ type: "context_compacted", payload: { omitted_turn_count: context.omittedTurnCount } });
     }
     const messages = context.messages;
+    if (appReadsAllowed) messages.splice(1, 0, { role: "system", content: appAccess.instructions });
     if (researchRun) messages.splice(1, 0, { role: "system", content: researchRun.instructions });
     const images = contextItems.filter((item) => item.type === "image" && item.image?.dataUrl).slice(0, 4);
     const currentMessage = messages.at(-1);
@@ -1695,6 +1730,7 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
         emitTurn({ type: "status", title: "Context adjusted", detail: "Older tool output was removed from the active model context; saved events remain available." });
       }
       const availableTools = toolRegistry.definitions().filter((tool) =>
+        (!appAccess.TOOL_NAMES.has(tool.function.name) || appReadsAllowed) &&
         (!creatorCapabilities.TOOL_NAMES.has(tool.function.name) || mode === "create") &&
         !(tool.function.name === "search_academic_papers" && academicSearches >= policy.maxAcademicSearches) &&
         !(tool.function.name === "web_search" && webSearches >= policy.maxWebSearches) &&
@@ -1717,7 +1753,7 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
 
       for (const call of message.tool_calls) {
         try {
-          const result = await executeTool({ root: workspace, taskId: task.id, threadId: thread.id, turnId: turn.id, call, emit: emitTurn, contextItems, foundPapers, pdfCache, signal: controller.signal, capabilities: turnCapabilities, browser, config, recordEvent, registry: toolRegistry, researchRun, dataStore, mode, reasoningEffort: resolvedReasoningEffort, preflight: (name, args) => {
+          const result = await executeTool({ root: workspace, taskId: task.id, threadId: thread.id, turnId: turn.id, call, emit: emitTurn, contextItems, foundPapers, pdfCache, signal: controller.signal, capabilities: turnCapabilities, browser, config, recordEvent, registry: toolRegistry, researchRun, dataStore, mode, appReadsAllowed, reasoningEffort: resolvedReasoningEffort, preflight: (name, args) => {
             if (name === "search_academic_papers") {
               if (academicSearches >= policy.maxAcademicSearches) throw new Error("The academic search budget is exhausted. Synthesize the findings already collected.");
               academicSearches += 1;
@@ -1780,6 +1816,7 @@ async function runAgentInStore({ prompt, workspace, threadId, projectId, workspa
     externalSignal?.removeEventListener("abort", onExternalAbort);
     controller.abort();
     experimentBridge?.close();
+    appReadBridge?.close();
     activeRuns.delete(runtimeId);
   }
 }

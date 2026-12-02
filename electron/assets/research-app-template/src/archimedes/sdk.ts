@@ -2,8 +2,8 @@ import { useSyncExternalStore } from "react";
 import protocol from "./context-tokens.json";
 
 export type AgentBackend = "codex" | "claude" | "opencode";
-export type HostContext = { theme: "paper" | "charcoal"; language: string };
-let context: HostContext = { theme: "paper", language: "en" };
+export type HostContext = { theme: "paper" | "charcoal"; language: string; projectId: string | null };
+let context: HostContext = { theme: "paper", language: "en", projectId: null };
 let hostOrigin: string | undefined;
 const listeners = new Set<() => void>();
 const pending = new Map<string, { finish: (error?: string, result?: string) => void }>();
@@ -19,9 +19,9 @@ window.addEventListener("message", event => {
       if (typeof value === "string" && value.length < 200) document.documentElement.style.setProperty(name, value);
     }
     if (typeof data.fontFamily === "string" && data.fontFamily.length < 300) document.documentElement.style.setProperty("--app-font", data.fontFamily);
-    context = { theme: data.theme, language: typeof data.language === "string" ? data.language : "en" };
+    context = { theme: data.theme, language: typeof data.language === "string" ? data.language : "en", projectId: typeof data.projectId === "string" ? data.projectId : null };
     listeners.forEach(listener => listener());
-  } else if (data?.type === "archimedes:agent-result" && typeof data.requestId === "string") {
+  } else if (["archimedes:agent-result", "archimedes:context-saved"].includes(data?.type) && typeof data.requestId === "string") {
     pending.get(data.requestId)?.finish(data.error, data.result);
   }
 });
@@ -45,6 +45,19 @@ export function requestAgent(backend: AgentBackend, prompt: string, options: { s
     options.signal?.addEventListener("abort", abort, { once: true });
     if (options.signal?.aborted) { abort(); return; }
     parent.postMessage({ type: "archimedes:agent-request", requestId, backend, prompt }, hostOrigin && /^https?:\/\//.test(hostOrigin) ? hostOrigin : "*");
+  });
+}
+/** Share saved, visible App content with the current project's main Agent.
+ * Do not include secrets, hidden prompts or unsaved drafts. No Agent is required.
+ */
+export function publishContext(record: { id: string; title: string; kind: "resource" | "conversation"; text: string }): Promise<void> {
+  if (window.parent === window) return Promise.reject(new Error("Open this App inside Archimedes to share its content."));
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(record.id) || !record.title.trim() || record.title.length > 200 || !["resource", "conversation"].includes(record.kind) || record.text.length > 100000) return Promise.reject(new Error("Provide a stable id, title, kind and at most 100,000 characters of text."));
+  const requestId = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pending.delete(requestId); reject(new Error("App context sharing timed out.")); }, 10000);
+    pending.set(requestId, { finish: error => { clearTimeout(timer); pending.delete(requestId); error ? reject(new Error(error)) : resolve(); } });
+    parent.postMessage({ type: "archimedes:publish-context", requestId, record }, hostOrigin && /^https?:\/\//.test(hostOrigin) ? hostOrigin : "*");
   });
 }
 /** App-local HTTP only. Keys stay in the Python process, never in browser code. */

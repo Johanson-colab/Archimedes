@@ -44,6 +44,34 @@ function complete(peer, text = 'Answer') {
   peer.send('turn/completed', { turn: { id: 'native-turn', status: 'completed' } });
 }
 
+test('Research App read tools migrate a legacy session once, retain visible context and preserve read-only policy', async () => {
+  const tool = { type: 'function', name: 'list_research_apps', description: 'List Apps', inputSchema: { type: 'object', properties: {}, additionalProperties: false } };
+  const binding = { backend: 'codex', native_thread_id: 'native-thread', workspace: fs.realpathSync(os.tmpdir()), model: '', last_turn_id: 'previous' };
+  const calls = [];
+  const f = fixture(p => {
+    p.server('read-apps', 'item/tool/call', { tool: 'list_research_apps', arguments: {} });
+    setImmediate(() => complete(p));
+  }, {
+    thread: { id: 'local-thread', turns: [{ id: 'previous', user_message: 'Earlier question', assistant_message: 'Earlier answer', status: 'completed' }, { id: 'current', user_message: 'Read Apps' }], events: [] },
+    researchAppReadInstructions: 'Read saved App resources only.', researchAppDynamicTools: [tool],
+    invokeAppReadTool: async (name, args) => { calls.push([name, args]); return { apps: [] }; },
+    bindings: { get: () => binding, save: () => {} },
+  });
+  await backend.runCodex(f.args);
+  const setup = f.peer().calls.find(c => c.method === 'thread/start').params;
+  assert.equal(setup.sandbox, 'read-only'); assert.deepEqual(setup.dynamicTools, [tool]);
+  assert.equal(f.peer().calls.some(c => c.method === 'thread/resume'), false);
+  const prompt = f.peer().calls.find(c => c.method === 'turn/start').params.input[0].text;
+  assert.match(prompt, /Earlier question/); assert.match(prompt, /Earlier answer/); assert.match(prompt, /Read saved App/);
+  assert.deepEqual(calls, [['list_research_apps', {}]]);
+  assert.equal(f.peer().replies.find(reply => reply.id === 'read-apps').result.success, true);
+  const marker = f.records.find(e => e.type === 'research_app_read_tools'); assert.equal(marker.payload.sessionKey, require('node:crypto').createHash('sha256').update('native-thread').digest('hex'));
+  assert.equal(JSON.stringify(marker).includes('native-thread'), false);
+  const next = fixture(p => complete(p), { thread: { ...f.args.thread, events: [marker] }, researchAppDynamicTools: [tool], researchAppReadInstructions: 'Read saved App resources only.', invokeAppReadTool: async () => ({ apps: [] }), bindings: { get: () => binding, save: () => {} } });
+  await backend.runCodex(next.args);
+  assert.ok(next.peer().calls.some(c => c.method === 'thread/resume'));
+});
+
 test('temporary Codex tasks request an ephemeral thread and reject an unconfirmed session before sending the prompt', async () => {
   const f = fixture(p => complete(p), { ephemeral: true });
   await backend.runCodex(f.args);

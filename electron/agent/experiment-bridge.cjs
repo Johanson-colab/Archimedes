@@ -12,10 +12,10 @@ const SSH_ALLOWED = new Set(["ssh_remote_read", "ssh_remote_edit", "ssh_remote_e
 function quote(value) { return `'${String(value).replaceAll("'", "'\\''")}'`; }
 
 async function createExperimentBridge({ workspace, invoke, signal, executable = process.execPath, mode = "experiment" } = {}) {
-  if (process.platform === "win32") throw new Error("The live experiment bridge is not yet available on Windows.");
+  if (process.platform === "win32" && mode !== "apps") throw new Error("The live experiment bridge is not yet available on Windows.");
   if (typeof invoke !== "function" || !workspace) throw new Error("A workspace and experiment handler are required.");
-  if (!["experiment", "ssh"].includes(mode)) throw new Error("Unknown bridge mode.");
-  const allowed = mode === "ssh" ? SSH_ALLOWED : ALLOWED;
+  if (!["experiment", "ssh", "apps"].includes(mode)) throw new Error("Unknown bridge mode.");
+  const allowed = mode === "apps" ? require("./research-app-access.cjs").TOOL_NAMES : mode === "ssh" ? SSH_ALLOWED : ALLOWED;
   if (signal?.aborted) throw new Error("The research turn has already ended.");
   const root = fs.realpathSync(workspace);
   const appDirectory = path.join(root, ".archimedes");
@@ -90,8 +90,16 @@ async function createExperimentBridge({ workspace, invoke, signal, executable = 
   signal?.addEventListener("abort", close, { once: true });
   if (signal?.aborted) { close(); throw new Error("The research turn has already ended."); }
   const cli = path.join(__dirname, "experiment-bridge-cli.cjs");
-  const command = `ELECTRON_RUN_AS_NODE=1 ${quote(executable)} ${quote(cli)} ${quote(credentialPath)}`;
-  const instructions = mode === "ssh" ? [
+  const psQuote = value => `'${String(value).replaceAll("'", "''")}'`;
+  const command = process.platform === "win32"
+    ? `$env:ELECTRON_RUN_AS_NODE='1'; & ${psQuote(executable)} ${psQuote(cli)} ${psQuote(credentialPath)}`
+    : `ELECTRON_RUN_AS_NODE=1 ${quote(executable)} ${quote(cli)} ${quote(credentialPath)}`;
+  const instructions = mode === "apps" ? [
+    "Read-only Research App tools are available for this turn through the following local CLI bridge. It reads only host-selected workspace/project records; it cannot execute App code, write App data or read credentials. Use your native command tool under its existing approval policy.",
+    `Command prefix: ${command}`,
+    "Append a tool name and one JSON argument. Tools: list_research_apps '{}'; search_research_app_content '{\"app_id\":\"library\",\"query\":\"memory\"}'; read_research_app_content '{\"app_id\":\"library\",\"resource_id\":\"exact returned id\"}'. Follow next_offset/next_part. Do not reveal or copy the connection file. Do not use an expired bridge from previous turns.",
+    "On Windows use the PowerShell prefix above. If the native tool permission denies the bridge, report that access is unavailable; do not bypass it or inspect internal databases.",
+  ].join("\n") : mode === "ssh" ? [
     "Remote SSH operations are available through an Archimedes local CLI bridge for this turn. If native dynamic tools ssh_remote_read, ssh_remote_edit or ssh_remote_exec are unavailable, use this bridge through your local command tool. The bridge routes the requested operation to the selected remote host and requests user approval; other native commands and files remain local.",
     `Command prefix: ${command}`,
     "Invoke as: <prefix> <tool_name> '<JSON object>'. Do not reveal or copy the connection file.",
