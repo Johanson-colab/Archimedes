@@ -20,6 +20,8 @@ async function saveCollision(root) {
   const turn = seed.startResearchTurn({ threadId: thread.id, taskId: task.id, prompt: warning, mode: "standard" });
   seed.finishTask(task.id, { response: warning, status: "completed" });
   seed.finishResearchTurn(turn.id, { response: warning, status: "completed" });
+  // Model a session that already has the read-only App tool set.
+  seed.appendResearchEvent({ threadId: thread.id, turnId: turn.id, type: 'research_app_read_tools', payload: { version: 1, sessionKey: require('node:crypto').createHash('sha256').update(nativeId).digest('hex') } });
   seed.nativeAgentBindings(thread.id).save({ native_thread_id: nativeId, workspace, model: "", last_turn_id: turn.id });
   seed.close();
   fs.cpSync(path.join(original, ".archimedes"), path.join(copy, ".archimedes"), { recursive: true });

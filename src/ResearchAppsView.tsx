@@ -19,9 +19,10 @@ function CreatedAppActions({ name, disabled, onDelete }: { name: string; disable
   </>;
 }
 
-export default function ResearchAppsView({ bridge, workspace, apps, appId, onRefresh, onOpen, onBack }: {
+export default function ResearchAppsView({ bridge, workspace, projectId, apps, appId, onRefresh, onOpen, onBack }: {
   bridge: ResearchDeskBridge;
   workspace: string;
+  projectId?: string | null;
   apps: GeneratedResearchApp[];
   appId?: string;
   onRefresh: () => void;
@@ -102,7 +103,7 @@ export default function ResearchAppsView({ bridge, workspace, apps, appId, onRef
     if (!state?.url || state.status !== "running" || !appId) return;
     const origin = new URL(state.url).origin;
     let current = true;
-    const sendContext = () => frame.current?.contentWindow?.postMessage(researchAppContext(language), origin);
+    const sendContext = () => frame.current?.contentWindow?.postMessage({ ...researchAppContext(language), projectId: projectId || null }, origin);
     const observer = new MutationObserver(sendContext);
     observer.observe(document.documentElement, { attributes: true }); observer.observe(document.body, { attributes: true });
     const element = frame.current; element?.addEventListener("load", sendContext); sendContext();
@@ -110,16 +111,25 @@ export default function ResearchAppsView({ bridge, workspace, apps, appId, onRef
       const data = event.data;
       if (event.origin !== origin || event.source !== frame.current?.contentWindow || !data) return;
       if (data.type === "archimedes:context-request") { sendContext(); return; }
+      if (data.type === "archimedes:publish-context" && typeof data.requestId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(data.requestId)) {
+        const target = frame.current?.contentWindow;
+        const result = projectId ? bridge.publishResearchAppContext(workspace, appId, projectId, data.record) : Promise.reject(new Error("Select a project before sharing App content."));
+        void result.then(
+          () => { if (current && target === frame.current?.contentWindow) target?.postMessage({ type: "archimedes:context-saved", requestId: data.requestId }, origin); },
+          reason => { if (current && target === frame.current?.contentWindow) target?.postMessage({ type: "archimedes:context-saved", requestId: data.requestId, error: String(reason).slice(0, 2000) }, origin); },
+        );
+        return;
+      }
       if (data.type !== "archimedes:agent-request" || typeof data.requestId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(data.requestId) || typeof data.backend !== "string" || !app?.agents?.includes(data.backend) || typeof data.prompt !== "string" || !data.prompt.trim() || data.prompt.length > 12000) return;
       const target = frame.current?.contentWindow;
-      void bridge.runResearchAppAgent(workspace, appId, { backend: data.backend, prompt: data.prompt }).then(
+      void bridge.runResearchAppAgent(workspace, appId, { backend: data.backend, prompt: data.prompt, projectId }).then(
         (result) => { if (current && target === frame.current?.contentWindow) target?.postMessage({ type: "archimedes:agent-result", requestId: data.requestId, result }, origin); },
         (reason) => { if (current && target === frame.current?.contentWindow) target?.postMessage({ type: "archimedes:agent-result", requestId: data.requestId, error: String(reason).slice(0, 2000) }, origin); },
       );
     };
     window.addEventListener("message", receive);
     return () => { current = false; observer.disconnect(); element?.removeEventListener("load", sendContext); window.removeEventListener("message", receive); };
-  }, [state?.url, state?.status, appId, agentsKey, bridge, workspace, language]);
+  }, [state?.url, state?.status, appId, agentsKey, bridge, workspace, projectId, language]);
   if (!appId) return <section className="created-apps-view">
     <header className="created-apps-heading"><div><p>{t("CREATE / YOUR WORKSPACE")}</p><h1>{t("Created Research Apps")}</h1><span>{t("Preview an app, then choose whether to install and pin it.")}</span></div><button className="created-apps-action" onClick={onRefresh}><RefreshCw size={14} />{t("Refresh")}</button></header>
     {error && <p className="research-app-error" role="alert">{error}</p>}

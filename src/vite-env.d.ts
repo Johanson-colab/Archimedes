@@ -31,7 +31,8 @@ interface ResearchDeskBridge {
     restoreResearchApp: (workspace: string, id: string) => Promise<{ restored: boolean; fingerprint: string; recoveryPath: string }>;
     listResearchApps: (workspace: string) => Promise<GeneratedResearchApp[]>;
     setupResearchApp: (workspace: string, id: string) => Promise<{ installed: boolean; packages: string[] }>;
-    runResearchAppAgent: (workspace: string, id: string, input: { backend: string; prompt: string }) => Promise<string>;
+    runResearchAppAgent: (workspace: string, id: string, input: { backend: string; prompt: string; projectId?: string | null }) => Promise<string>;
+    publishResearchAppContext: (workspace: string, id: string, projectId: string, record: { id: string; title: string; kind: "resource" | "conversation"; text: string }) => Promise<{ saved: boolean; id: string }>;
     researchAppStatus: (workspace: string, id: string) => Promise<ResearchAppRuntimeStatus>;
     startResearchApp: (workspace: string, id: string) => Promise<ResearchAppRuntimeStatus>;
     stopResearchApp: (workspace: string, id: string) => Promise<ResearchAppRuntimeStatus>;
