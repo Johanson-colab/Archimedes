@@ -22,7 +22,7 @@ const exists = (file) => fs.existsSync(path.join(root, file));
 const errors = [];
 const fail = (message) => errors.push(message);
 
-const ROOT_LIMIT = 1800;
+const ROOT_LIMIT = 400;
 const SKILL_LIMIT = 64 * 1024;
 const INVENTORY_JSON = "docs/agent-context/inventory.json";
 const INVENTORY_MD = "docs/agent-context/INVENTORY.md";
@@ -55,44 +55,14 @@ const ROOT_CLAIMS = [
     enforcement: "package.json check script; this guard; test:core",
   },
   {
-    text: "Read the implementation and tests before changing behavior.",
+    text: "Do not touch unrelated files.",
     class: "irreducible-judgment",
-    enforcement: "review only; docs cannot establish runtime truth",
+    enforcement: "review only; diff scope is task-specific",
   },
   {
-    text: "Do not weaken or delete tests; report platform failures.",
+    text: "Ask before destructive operations.",
     class: "irreducible-judgment",
-    enforcement: "review only; a test cannot prove it was not weakened",
-  },
-  {
-    text: "Preserve unrelated work; ask before deleting files or rewriting history.",
-    class: "irreducible-judgment",
-    enforcement: "review only",
-  },
-  {
-    text: "Never commit secrets or generated output.",
-    class: "mechanically-enforceable",
-    enforcement: ".gitignore; this guard rejects developer paths and secret-shaped values in docs",
-  },
-  {
-    text: "User-facing strings live in src/i18n/translations with English keys and Chinese values.",
-    class: "mechanically-enforceable",
-    enforcement: "electron/i18n-translations.test.cjs (coverage, sorting, merge)",
-  },
-  {
-    text: "Reuse existing UI primitives and theme tokens; no hardcoded colors.",
-    class: "mechanically-enforceable",
-    enforcement: "scripts/check-theme-tokens.mjs; primitive choice remains review-only",
-  },
-  {
-    text: "Behavior changes need tests; UI changes need matched before/after screenshots.",
-    class: "irreducible-judgment",
-    enforcement: "review only; the correct state and viewport are task-specific",
-  },
-  {
-    text: "Obtain an issue and written core-team approval for high-blast-radius changes.",
-    class: "irreducible-judgment",
-    enforcement: "review only; process policy, not code",
+    enforcement: "review only; requires user intent",
   },
 ];
 
@@ -150,7 +120,7 @@ function headingClaims(text) {
     const heading = match[2].trim();
     const lower = heading.toLowerCase();
     let claimClass = "irreducible-judgment";
-    if (/(verification|validation|test|screenshot|evidence)/.test(lower)) claimClass = "restates-artifact";
+    if (/(verification|validation|test|screenshot|evidence)/.test(lower)) claimClass = "mechanically-enforceable";
     else if (/(route|endpoint|api|schema|data model|type|command|configuration|catalog)/.test(lower)) claimClass = "restates-code";
     return { text: heading, class: claimClass };
   });

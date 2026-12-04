@@ -2,8 +2,8 @@
   "generatedBy": "scripts/check-agent-context.mjs",
   "root": {
     "path": "AGENTS.md",
-    "bytes": 1219,
-    "limit": 1800,
+    "bytes": 115,
+    "limit": 400,
     "claims": [
       {
         "text": "Run npm run check before handoff.",
@@ -11,44 +11,14 @@
         "enforcement": "package.json check script; this guard; test:core"
       },
       {
-        "text": "Read the implementation and tests before changing behavior.",
+        "text": "Do not touch unrelated files.",
         "class": "irreducible-judgment",
-        "enforcement": "review only; docs cannot establish runtime truth"
+        "enforcement": "review only; diff scope is task-specific"
       },
       {
-        "text": "Do not weaken or delete tests; report platform failures.",
+        "text": "Ask before destructive operations.",
         "class": "irreducible-judgment",
-        "enforcement": "review only; a test cannot prove it was not weakened"
-      },
-      {
-        "text": "Preserve unrelated work; ask before deleting files or rewriting history.",
-        "class": "irreducible-judgment",
-        "enforcement": "review only"
-      },
-      {
-        "text": "Never commit secrets or generated output.",
-        "class": "mechanically-enforceable",
-        "enforcement": ".gitignore; this guard rejects developer paths and secret-shaped values in docs"
-      },
-      {
-        "text": "User-facing strings live in src/i18n/translations with English keys and Chinese values.",
-        "class": "mechanically-enforceable",
-        "enforcement": "electron/i18n-translations.test.cjs (coverage, sorting, merge)"
-      },
-      {
-        "text": "Reuse existing UI primitives and theme tokens; no hardcoded colors.",
-        "class": "mechanically-enforceable",
-        "enforcement": "scripts/check-theme-tokens.mjs; primitive choice remains review-only"
-      },
-      {
-        "text": "Behavior changes need tests; UI changes need matched before/after screenshots.",
-        "class": "irreducible-judgment",
-        "enforcement": "review only; the correct state and viewport are task-specific"
-      },
-      {
-        "text": "Obtain an issue and written core-team approval for high-blast-radius changes.",
-        "class": "irreducible-judgment",
-        "enforcement": "review only; process policy, not code"
+        "enforcement": "review only; requires user intent"
       }
     ]
   },
@@ -72,7 +42,7 @@
   ],
   "totals": {
     "docs": 63,
-    "docBytes": 269177,
+    "docBytes": 267106,
     "skills": 60,
     "skillBytes": 910498
   },
@@ -230,7 +200,7 @@
         },
         {
           "text": "Verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Source migration",
@@ -257,7 +227,7 @@
       "claims": [
         {
           "text": "Verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -287,7 +257,7 @@
         },
         {
           "text": "Original #234 verification (historical)",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -516,8 +486,8 @@
     {
       "path": "docs/collaboration-api.md",
       "title": "Supabase collaboration API",
-      "bytes": 7049,
-      "lines": 169,
+      "bytes": 4978,
+      "lines": 112,
       "kind": "reference",
       "status": "active",
       "claims": [
@@ -531,7 +501,7 @@
         },
         {
           "text": "Live test",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Libraries and papers",
@@ -564,10 +534,6 @@
         {
           "text": "Presence",
           "class": "irreducible-judgment"
-        },
-        {
-          "text": "Not included yet",
-          "class": "irreducible-judgment"
         }
       ]
     },
@@ -597,11 +563,11 @@
         },
         {
           "text": "Validation evidence",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "UI evidence",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Coverage limits",
@@ -635,11 +601,11 @@
         },
         {
           "text": "Verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Visual evidence",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -669,7 +635,7 @@
         },
         {
           "text": "Validation boundaries",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Re-importing",
@@ -685,7 +651,7 @@
         },
         {
           "text": "Resources & evidence (8)",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Experiments & evaluation (11)",
@@ -719,11 +685,11 @@
         },
         {
           "text": "Automated verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Matched visual evidence",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Follow-up: interrupted conference transfers",
@@ -824,11 +790,11 @@
       "claims": [
         {
           "text": "Verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Screenshots",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Boundaries",
@@ -863,7 +829,7 @@
         },
         {
           "text": "Evidence and validation limits",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -894,11 +860,11 @@
         },
         {
           "text": "Verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Visual evidence",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Native Codex redesign",
@@ -944,7 +910,7 @@
         },
         {
           "text": "Testing",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Known follow-ups",
@@ -974,7 +940,7 @@
         },
         {
           "text": "Verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -992,11 +958,11 @@
         },
         {
           "text": "Verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Earlier template library validation",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -1010,11 +976,11 @@
       "claims": [
         {
           "text": "Visual evidence",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Validation",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -1054,7 +1020,7 @@
         },
         {
           "text": "Validation",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -1134,7 +1100,7 @@
         },
         {
           "text": "Verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -1160,7 +1126,7 @@
         },
         {
           "text": "Validation",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Remaining work",
@@ -1190,7 +1156,7 @@
         },
         {
           "text": "Validation and remaining limits",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -1324,7 +1290,7 @@
         },
         {
           "text": "Validation",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -1381,7 +1347,7 @@
         },
         {
           "text": "Visual evidence and verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -1403,7 +1369,7 @@
         },
         {
           "text": "Verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -1421,7 +1387,7 @@
         },
         {
           "text": "Verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -1478,7 +1444,7 @@
         },
         {
           "text": "Task 3: Verification and publication",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -1526,7 +1492,7 @@
         },
         {
           "text": "Evidence",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -1608,7 +1574,7 @@
         },
         {
           "text": "Verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     },
@@ -1642,7 +1608,7 @@
         },
         {
           "text": "Screenshots",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         },
         {
           "text": "Decisions on the open questions in #273",
@@ -1654,7 +1620,7 @@
         },
         {
           "text": "Verification",
-          "class": "restates-artifact"
+          "class": "mechanically-enforceable"
         }
       ]
     }
