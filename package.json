@@ -18,6 +18,8 @@
     "dist:win": "npm run build && electron-builder --config electron-builder.config.cjs --win nsis --x64 --publish never",
     "dist:mac": "npm run build && electron-builder --config electron-builder.config.cjs --mac dmg --publish never",
     "lint": "tsc -b --pretty false",
+    "check": "npm run lint && npm run check:theme && npm run check:agent && npm run test:core",
+    "check:agent": "node scripts/check-agent-context.mjs",
     "audit:theme": "node scripts/theme-audit.mjs",
     "radar:sync": "node scripts/sync-benchmark-radar-index.mjs",
     "check:theme": "node scripts/check-theme-tokens.mjs",

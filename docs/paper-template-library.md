@@ -93,7 +93,7 @@ The comparisons use Electron at 1440 × 900 with the Paper theme and English UI.
 ![After](assets/paper-template-library/after.png)
 
 For missing-font setup instructions and current library screenshots, see
-[Conference templates and missing TeX fonts](paper-writing-fonts.md).
+[Managed local LaTeX compilation](managed-latex-engine.md).
 
 Paper Writing now uses the [managed local compiler](managed-latex-engine.md),
 which downloads and caches TeX dependencies automatically.

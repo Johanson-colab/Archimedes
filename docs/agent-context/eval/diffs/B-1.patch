@@ -1,0 +1,68 @@
+diff --git a/electron/news-sources.cjs b/electron/news-sources.cjs
+index bbea8b5..b58ab1c 100644
+--- a/electron/news-sources.cjs
++++ b/electron/news-sources.cjs
+@@ -114,7 +114,9 @@ function normalizeMedia(media) {
+ }
+ 
+ function normalizePublishedAt(value) {
+-  return value ? new Date(value).toISOString() : "";
++  if (value == null || value === "") return "";
++  const date = new Date(value);
++  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+ }
+ 
+ function makeItem(source, fields) {
+@@ -198,7 +200,13 @@ function attribute(tag, name) {
+ }
+ 
+ function atomEntryLink(block) {
+-  return firstMatch(block, /<link[^>]*\bhref="([^"]+)"[^>]*\/?>/i) || firstMatch(block, /<link[^>]*>([^<]+)<\/link>/i);
++  for (const tag of block.match(/<link\b[^>]*>/gi) || []) {
++    const rel = attribute(tag, "rel").trim().toLowerCase();
++    if (rel && !rel.split(/\s+/).includes("alternate")) continue;
++    const href = attribute(tag, "href");
++    if (href) return href;
++  }
++  return firstMatch(block, /<link[^>]*>([^<]+)<\/link>/i);
+ }
+ 
+ function parseArxiv(xml) {
+diff --git a/electron/ui-audit-paper-review.test.cjs b/electron/ui-audit-paper-review.test.cjs
+index c4365cc..d2ff6d6 100644
+--- a/electron/ui-audit-paper-review.test.cjs
++++ b/electron/ui-audit-paper-review.test.cjs
+@@ -88,3 +88,8 @@ test("Paper review strings are translated", () => {
+   assert.match(i18n, /"Score-conditioned reviewers": "分数条件审稿人"/);
+   assert.match(i18n, /"Evaluate": "评估"/);
+ });
++
++test("Paper review loading state uses the translated label", () => {
++  assert.match(view, /<StateView tone="loading" title=\{t\("Loading Paper review…"\)\} \/>/);
++  assert.match(i18n, /"Loading Paper review…": "正在加载 Paper review…"/);
++});
+diff --git a/src/PaperReviewView.tsx b/src/PaperReviewView.tsx
+index 4169952..9c3250d 100644
+--- a/src/PaperReviewView.tsx
++++ b/src/PaperReviewView.tsx
+@@ -351,7 +351,7 @@ export default function PaperReviewView({ bridge, workspace, projectId, active }
+   );
+ 
+   if (loading && !settings) {
+-    return <main className="pra-page"><StateView tone="loading" title={"Loading Paper review…"} /></main>;
++    return <main className="pra-page"><StateView tone="loading" title={t("Loading Paper review…")} /></main>;
+   }
+ 
+   return <main className="pra-page">
+diff --git a/src/i18n/translations/paperReview.ts b/src/i18n/translations/paperReview.ts
+index 02070a1..edb2b08 100644
+--- a/src/i18n/translations/paperReview.ts
++++ b/src/i18n/translations/paperReview.ts
+@@ -45,6 +45,7 @@ export const paperReview: Record<string, string> = {
+   "Injection signals": "注入信号",
+   "Library paper": "Library 论文",
+   "Limitations": "局限性",
++  "Loading Paper review…": "正在加载 Paper review…",
+   "Local PDF": "本地 PDF",
+   "Local pool: {percentile}th percentile across {samples} runs in this venue.": "本地池：在该会议 {samples} 次运行中位于第 {percentile} 百分位。",
+   "Main agent model": "主 Agent 模型",
