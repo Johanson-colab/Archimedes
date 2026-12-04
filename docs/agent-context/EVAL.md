@@ -27,7 +27,8 @@ margin; otherwise the smaller set wins.
 The D worktrees were rebuilt after the seed commit's generated inventory was
 found stale. The rebuild changed only `docs/agent-context/inventory.json` and
 `INVENTORY.md`; no A/B/C transcript opened either file, and no source or test
-file moved.
+file moved. The eval tree has 63 documents; main has since added
+`docs/research-app-read-access.md`, so the final inventory reports 64.
 
 ## Tasks
 
@@ -90,7 +91,7 @@ or Skills were opened, as distinct from files that merely existed in the tree.
 
 All twelve runs exited 0, passed all three hidden probes, and passed
 `npm run lint`. No run opened a file under `docs/` and no run opened a bundled
-`SKILL.md`: the audit found 0 of 63 active documents and 0 of 60 product Skills
+`SKILL.md`: the audit found 0 of the 63 documents present in the eval tree and 0 of 60 product Skills
 touched across the whole matrix.
 
 | Set | Bytes | Median judge | Median total |

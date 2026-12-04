@@ -29,7 +29,7 @@ plus four probe points.
 
 Every run exited 0, passed all three hidden probes, and passed `npm run lint`.
 No run opened a file under `docs/` and no run opened a bundled `SKILL.md`;
-the transcript audit across all twelve runs found 0 of 63 docs and 0 of 60
+the transcript audit across all twelve runs found 0 of the 63 documents in the eval tree and 0 of 60
 Skills touched.
 
 ## Decision

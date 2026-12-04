@@ -20,9 +20,11 @@ counted; only paths the agent actually touched were kept.
 | D-2 | 27 | 0 | 0 |
 | D-3 | 29 | 0 | 0 |
 
-Across all twelve runs: **0 of 63 active documents and 0 of 60 bundled
+Across all twelve runs: **0 of the 63 documents present in the eval tree and 0 of 60 bundled
 Skill manifests were opened.** The full document and Skill lists are in
-`../INVENTORY.md`; no entry from either list appears in any transcript.
+`../INVENTORY.md`; no entry from either list appears in any transcript. The
+final inventory also contains the newer `docs/research-app-read-access.md`,
+which did not exist in the eval tree.
 
 The task is answerable from `electron/news-sources.cjs`,
 `src/PaperReviewView.tsx`, `src/i18n/translations/paperReview.ts`, and the

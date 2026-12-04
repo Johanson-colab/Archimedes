@@ -38,8 +38,8 @@ naming, indentation, and secret-shaped text.
 
 ## Current inventory
 
-- 63 active docs, 267,106 bytes.
-- 240 heading-level claim clusters: 195 judgment, 36 mechanically enforceable,
+- 64 active docs, 274,701 bytes.
+- 245 heading-level claim clusters: 199 judgment, 37 mechanically enforceable,
   9 restating code.
 - 60 product Skill manifests, 910,498 bytes.
 - Root instructions: 115 bytes. The pre-registered ablation kept C (median 13)
