@@ -6,57 +6,8 @@ user's JWT; RLS stays enabled and no service-role key is needed.
 
 ## Routes
 
-- `GET /health`
-- `GET /v1/me`
-- `GET /v1/projects`
-- `POST /v1/projects`
-- `GET /v1/projects/{projectId}`
-- `GET /v1/projects/{projectId}/members`
-- `POST /v1/projects/{projectId}/members`
-- `PATCH /v1/projects/{projectId}/members/{userId}`
-- `DELETE /v1/projects/{projectId}/members/{userId}`
-- `GET /v1/projects/{projectId}/libraries`
-- `POST /v1/projects/{projectId}/libraries`
-- `PATCH /v1/libraries/{libraryId}`
-- `DELETE /v1/libraries/{libraryId}`
-- `GET /v1/libraries/{libraryId}/papers`
-- `POST /v1/libraries/{libraryId}/papers`
-- `DELETE /v1/libraries/{libraryId}/papers/{paperId}`
-- `PATCH /v1/papers/{paperId}`
-- `GET /v1/projects/{projectId}/highlights`
-- `POST /v1/projects/{projectId}/highlights`
-- `PATCH /v1/highlights/{highlightId}`
-- `DELETE /v1/highlights/{highlightId}`
-- `GET /v1/projects/{projectId}/papers/{paperId}/review`
-- `PUT /v1/projects/{projectId}/papers/{paperId}/review`
-- `GET /v1/projects/{projectId}/papers/{paperId}/presentation`
-- `PUT /v1/projects/{projectId}/papers/{paperId}/presentation`
-- `GET /v1/projects/{projectId}/threads`
-- `POST /v1/projects/{projectId}/threads`
-- `GET /v1/threads/{threadId}`
-- `PATCH /v1/threads/{threadId}`
-- `POST /v1/threads/{threadId}/turns`
-- `POST /v1/threads/{threadId}/events`
-- `GET /v1/projects/{projectId}/comments`
-- `POST /v1/projects/{projectId}/comments`
-- `PATCH /v1/comments/{commentId}`
-- `DELETE /v1/comments/{commentId}`
-- `POST /v1/projects/{projectId}/share-links`
-- `DELETE /v1/share-links/{shareId}`
-- `GET /v1/public/shares/{token}` (anonymous)
-- `GET /v1/projects/{projectId}/export` (admin/owner)
-- `GET /v1/projects/{projectId}/audit` (admin/owner)
-- `GET /v1/projects/{projectId}/documents/{key}`
-- `POST /v1/projects/{projectId}/documents/{key}` (Yjs update)
-- `GET /v1/projects/{projectId}/runs`
-- `POST /v1/projects/{projectId}/runs`
-- `GET /v1/runs/{runId}`
-- `PATCH /v1/runs/{runId}`
-- `POST /v1/runs/{runId}/join`
-- `POST /v1/runs/{runId}/prompts`
-- `POST /v1/runs/{runId}/prompts/claim`
-- `POST /v1/projects/{projectId}/agent-actions`
-- `PATCH /v1/agent-actions/{actionId}`
+Route handlers live in `server/supabase-server.cjs`; protocol tests and the live
+Supabase test exercise them. Do not maintain a second route table here.
 
 The API delegates project creation and member management to the PostgreSQL
 functions `create_project`, `add_project_member_by_email`,
@@ -158,11 +109,3 @@ completion, and pending approvals.
 signed-in user and active thread; the renderer only receives IPC updates. The
 toolbar shows collaborator avatars. Presence is ephemeral and never written to
 the collaboration tables.
-
-## Not included yet
-
-- Invites for users who have not signed up
-- Guest links
-- Shared agent runs
-- Co-editing
-- Service-role/admin operations

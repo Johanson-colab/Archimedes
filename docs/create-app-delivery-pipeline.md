@@ -1,6 +1,6 @@
 # Research App delivery pipeline
 
-Scope: Research Apps [#256](https://github.com/Johanson-colab/Archimedes/issues/256), continued in [#429](https://github.com/Johanson-colab/Archimedes/pull/429). Written owner approval in the development conversation explicitly requests standard scaffolds, mandatory acceptance evidence, bounded automatic repair and recovery. This extends the initial language/startup fix documented in [create-delivery-validation.md](create-delivery-validation.md).
+Scope: Research Apps [#256](https://github.com/Johanson-colab/Archimedes/issues/256), continued in [#429](https://github.com/Johanson-colab/Archimedes/pull/429). Written owner approval in the development conversation explicitly requests standard scaffolds, mandatory acceptance evidence, bounded automatic repair and recovery. This extends the initial language/startup fix now covered by the delivery tests in `electron/research-app-delivery.test.cjs`.
 
 ## Lifecycle
 

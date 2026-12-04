@@ -1,0 +1,1964 @@
+{
+  "generatedBy": "scripts/check-agent-context.mjs",
+  "root": {
+    "path": "AGENTS.md",
+    "bytes": 1219,
+    "limit": 1800,
+    "claims": [
+      {
+        "text": "Run npm run check before handoff.",
+        "class": "mechanically-enforceable",
+        "enforcement": "package.json check script; this guard; test:core"
+      },
+      {
+        "text": "Read the implementation and tests before changing behavior.",
+        "class": "irreducible-judgment",
+        "enforcement": "review only; docs cannot establish runtime truth"
+      },
+      {
+        "text": "Do not weaken or delete tests; report platform failures.",
+        "class": "irreducible-judgment",
+        "enforcement": "review only; a test cannot prove it was not weakened"
+      },
+      {
+        "text": "Preserve unrelated work; ask before deleting files or rewriting history.",
+        "class": "irreducible-judgment",
+        "enforcement": "review only"
+      },
+      {
+        "text": "Never commit secrets or generated output.",
+        "class": "mechanically-enforceable",
+        "enforcement": ".gitignore; this guard rejects developer paths and secret-shaped values in docs"
+      },
+      {
+        "text": "User-facing strings live in src/i18n/translations with English keys and Chinese values.",
+        "class": "mechanically-enforceable",
+        "enforcement": "electron/i18n-translations.test.cjs (coverage, sorting, merge)"
+      },
+      {
+        "text": "Reuse existing UI primitives and theme tokens; no hardcoded colors.",
+        "class": "mechanically-enforceable",
+        "enforcement": "scripts/check-theme-tokens.mjs; primitive choice remains review-only"
+      },
+      {
+        "text": "Behavior changes need tests; UI changes need matched before/after screenshots.",
+        "class": "irreducible-judgment",
+        "enforcement": "review only; the correct state and viewport are task-specific"
+      },
+      {
+        "text": "Obtain an issue and written core-team approval for high-blast-radius changes.",
+        "class": "irreducible-judgment",
+        "enforcement": "review only; process policy, not code"
+      }
+    ]
+  },
+  "retired": [
+    "docs/benchmark-radar-ui-polish.md",
+    "docs/codex-compaction-fix.md",
+    "docs/collaboration-foundation.md",
+    "docs/collaboration-server.md",
+    "docs/comments.md",
+    "docs/create-delivery-validation.md",
+    "docs/paper-writing-fonts.md",
+    "docs/project-members.md",
+    "docs/quiet-build-log.md",
+    "docs/sidebar-footer.md",
+    "docs/sidebar-order.md",
+    "docs/sidebar-workbench-arrows.md",
+    "docs/slash-command-cleanup.md",
+    "docs/structured-checkout-files.md",
+    "docs/thread-visibility.md",
+    "docs/workbench-journey-beta.md"
+  ],
+  "totals": {
+    "docs": 63,
+    "docBytes": 269177,
+    "skills": 60,
+    "skillBytes": 910498
+  },
+  "docs": [
+    {
+      "path": "docs/api-harness-command.md",
+      "title": "API harness command execution",
+      "bytes": 1202,
+      "lines": 21,
+      "kind": "reference",
+      "status": "active",
+      "claims": []
+    },
+    {
+      "path": "docs/api-harness-files.md",
+      "title": "API harness workspace tools",
+      "bytes": 1151,
+      "lines": 19,
+      "kind": "reference",
+      "status": "active",
+      "claims": []
+    },
+    {
+      "path": "docs/api-harness-long-tasks.md",
+      "title": "API harness long-task foundations",
+      "bytes": 1412,
+      "lines": 8,
+      "kind": "reference",
+      "status": "active",
+      "claims": []
+    },
+    {
+      "path": "docs/api-harness-skills.md",
+      "title": "API harness skill support",
+      "bytes": 1734,
+      "lines": 10,
+      "kind": "reference",
+      "status": "active",
+      "claims": []
+    },
+    {
+      "path": "docs/api-harness-tool-registry.md",
+      "title": "API harness tool registry",
+      "bytes": 1566,
+      "lines": 27,
+      "kind": "reference",
+      "status": "active",
+      "claims": []
+    },
+    {
+      "path": "docs/app-icons.md",
+      "title": "Application icon assets",
+      "bytes": 8552,
+      "lines": 163,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Platform resources",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Regenerate and validate",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Desktop packaging and file icons",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Native confirmation dialogs",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/artifacts.md",
+      "title": "Artifacts workbench",
+      "bytes": 2855,
+      "lines": 59,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Behavior",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Data",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Agent interface",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Current limitations",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/auth.md",
+      "title": "Authentication",
+      "bytes": 3332,
+      "lines": 74,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Entry points",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Methods",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Desktop flow",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Supabase dashboard setup",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Email rate limits",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Upload boundary",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/benchmark-radar.md",
+      "title": "Benchmark Radar data and refresh",
+      "bytes": 5163,
+      "lines": 45,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Data lifecycle",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Explicit local development override",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Interpreting signals",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Verification",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Source migration",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/bibliography-interchange.md",
+      "title": "Bibliography interchange",
+      "bytes": 1056,
+      "lines": 19,
+      "kind": "reference",
+      "status": "active",
+      "claims": []
+    },
+    {
+      "path": "docs/chat-markdown-links.md",
+      "title": "Open generated Markdown from chat",
+      "bytes": 2245,
+      "lines": 21,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Verification",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/codex-agent-backend.md",
+      "title": "Native Codex Agent backend (issues #233, #235)",
+      "bytes": 7914,
+      "lines": 130,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Scope and authorization",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Design",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Usage",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Permissions and compatibility",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Original #234 verification (historical)",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/collaboration/README.md",
+      "title": "Collaboration contracts",
+      "bytes": 1670,
+      "lines": 47,
+      "kind": "collaboration-contract",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Documents",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Contract artifacts",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Non-goals for v1",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Release gates",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/collaboration/adr-001-architecture.md",
+      "title": "ADR 001: API-first collaboration, Supabase data plane",
+      "bytes": 2487,
+      "lines": 61,
+      "kind": "decision",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Context",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Decision",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Consequences",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Rejected alternatives",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/collaboration/adr-002-sync-conflicts.md",
+      "title": "ADR 002: outbox sync and conflict policy",
+      "bytes": 2258,
+      "lines": 73,
+      "kind": "decision",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Decision",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Outbox shape",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Conflict policy",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Rules",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Why not CRDT everywhere",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/collaboration/data-model.md",
+      "title": "Collaboration data model",
+      "bytes": 1795,
+      "lines": 46,
+      "kind": "collaboration-contract",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Identity and tenancy",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Libraries and papers",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Threads and sharing",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Agent collaboration",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Governance",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/collaboration/governance.md",
+      "title": "Governance",
+      "bytes": 1007,
+      "lines": 26,
+      "kind": "collaboration-contract",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Implemented",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Not automated yet",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/collaboration/lan.md",
+      "title": "LAN host mode",
+      "bytes": 1302,
+      "lines": 35,
+      "kind": "collaboration-contract",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Run",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Security",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Current scope",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/collaboration/permissions.md",
+      "title": "Collaboration permissions",
+      "bytes": 1417,
+      "lines": 37,
+      "kind": "collaboration-contract",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Project roles",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Resource rules",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Enforcement",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/collaboration/rollout.md",
+      "title": "Rollout plan",
+      "bytes": 1656,
+      "lines": 31,
+      "kind": "collaboration-contract",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Gates",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/collaboration/sync-protocol.md",
+      "title": "Sync protocol v1",
+      "bytes": 1873,
+      "lines": 86,
+      "kind": "collaboration-contract",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Push",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Pull",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Idempotency and ordering",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Conflict response",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Local outbox",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Presence",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/collaboration-api.md",
+      "title": "Supabase collaboration API",
+      "bytes": 7049,
+      "lines": 169,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Routes",
+          "class": "restates-code"
+        },
+        {
+          "text": "Run",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Live test",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Libraries and papers",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Annotations",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Desktop integration",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Guest share links",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Governance and export",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "CRDT shared notes",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Shared agent runs",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Presence",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Not included yet",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/create-app-delivery-pipeline.md",
+      "title": "Research App delivery pipeline",
+      "bytes": 8611,
+      "lines": 78,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Lifecycle",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Standard scaffolds",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Mandatory acceptance",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Repair and recovery",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Validation evidence",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "UI evidence",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Coverage limits",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/create-react-template.md",
+      "title": "React Research App foundation",
+      "bytes": 8419,
+      "lines": 81,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "What changes",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Theme and components",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Controlled interfaces",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Build and acceptance",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Verification",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Visual evidence",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/create-scientific-capabilities.md",
+      "title": "Create scientific capability library",
+      "bytes": 10868,
+      "lines": 156,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Scope",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Storage and provenance",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Retrieval and mode integration",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Delivering App dependencies",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Validation boundaries",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Re-importing",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Selected capabilities",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Discovery & tracking (5)",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Resources & evidence (8)",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Experiments & evaluation (11)",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Analysis & visualization (23)",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Writing & delivery (9)",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/daily-discovery-recovery.md",
+      "title": "Daily Papers recovery",
+      "bytes": 9609,
+      "lines": 88,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Changes",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Measured network behavior",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Automated verification",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Matched visual evidence",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Follow-up: interrupted conference transfers",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Follow-up: reliable abstract loading",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/data-analysis.md",
+      "title": "Data Analysis 使用说明",
+      "bytes": 3110,
+      "lines": 41,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "用企鹅数据熟悉操作",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "用天气数据练习时间分析",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "分析自己的数据",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "如何使用研究对话",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/latex-download-diagnostics.md",
+      "title": "First-build download progress, proxy propagation and timeout diagnostics",
+      "bytes": 2763,
+      "lines": 46,
+      "kind": "reference",
+      "status": "active",
+      "claims": []
+    },
+    {
+      "path": "docs/latex-unicode-warnings.md",
+      "title": "Unicode symbols in legacy-font LaTeX projects",
+      "bytes": 2069,
+      "lines": 42,
+      "kind": "reference",
+      "status": "active",
+      "claims": []
+    },
+    {
+      "path": "docs/legal/privacy.md",
+      "title": "Archimedes Privacy Notice",
+      "bytes": 1036,
+      "lines": 30,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Data that stays local",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Data sent to the cloud",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Session security",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Your choices",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/legal/terms.md",
+      "title": "Archimedes Terms of Service",
+      "bytes": 627,
+      "lines": 15,
+      "kind": "reference",
+      "status": "active",
+      "claims": []
+    },
+    {
+      "path": "docs/library-folder-workspace.md",
+      "title": "Library folder workspace",
+      "bytes": 4485,
+      "lines": 39,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Verification",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Screenshots",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Boundaries",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/literature-review.md",
+      "title": "Literature Review workflow",
+      "bytes": 2425,
+      "lines": 14,
+      "kind": "reference",
+      "status": "active",
+      "claims": []
+    },
+    {
+      "path": "docs/managed-latex-engine.md",
+      "title": "Managed local LaTeX compilation",
+      "bytes": 5378,
+      "lines": 85,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Installation and cache",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Network destinations",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Evidence and validation limits",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/manuscript-builds.md",
+      "title": "Manuscript build receipts",
+      "bytes": 3838,
+      "lines": 58,
+      "kind": "reference",
+      "status": "active",
+      "claims": []
+    },
+    {
+      "path": "docs/paper-deep-reading.md",
+      "title": "Illustrated paper reading",
+      "bytes": 4398,
+      "lines": 56,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Use",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Pipeline and persistence",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Verification",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Visual evidence",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Native Codex redesign",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/paper-review.md",
+      "title": "Paper review",
+      "bytes": 5534,
+      "lines": 119,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Why a separate group",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Pipeline",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Venue packs",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "UI",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Model selection and privacy",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Storage",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Differences from Library → Interactive paper",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Testing",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Known follow-ups",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/paper-slides-managed-runtime.md",
+      "title": "Paper to Slides: environment and native templates",
+      "bytes": 8184,
+      "lines": 134,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "User workflow",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Managed runtime",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Native template rendering",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Verification",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/paper-template-library.md",
+      "title": "Paper Writing template library",
+      "bytes": 6892,
+      "lines": 107,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Sources",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Verification",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Earlier template library validation",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/paper-writing-search.md",
+      "title": "Paper Writing source search",
+      "bytes": 2443,
+      "lines": 54,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Visual evidence",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Validation",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/project-libraries.md",
+      "title": "Project-owned libraries",
+      "bytes": 1524,
+      "lines": 35,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Scope",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "UI",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Still needed",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/publisher-templates.md",
+      "title": "Publisher and journal starters",
+      "bytes": 4494,
+      "lines": 75,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Sources and content",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Validation",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/reproduce.md",
+      "title": "Reproduce",
+      "bytes": 10835,
+      "lines": 236,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Boundary",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Why a global object",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Runbook, not a program",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Status",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Execution: the pilot",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Why a verdict cannot be invented",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Hints, not repairs",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Output the prompt cannot hold",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Environment work is the job",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Keys the user must provide",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Budget and stopping",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Local Docker",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/research-app-delete.md",
+      "title": "Delete a generated Research App",
+      "bytes": 3826,
+      "lines": 70,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Failure and concurrent operations",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Restore from Trash",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Verification",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/research-app-runtime.md",
+      "title": "Local Research App lifecycle",
+      "bytes": 8842,
+      "lines": 88,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Supported Apps",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "User workflow",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Execution and isolation boundaries",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Validation",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Remaining work",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Optional App capabilities",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/research-graph-experiment-audit.md",
+      "title": "Experiment lifecycle audit — 2026-11-21",
+      "bytes": 5436,
+      "lines": 88,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Managed numerical retry fixture",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Cancellation defect and fix",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Validation and remaining limits",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/research-graph-review.md",
+      "title": "Research Graph：当前完成度与改进方向",
+      "bytes": 9851,
+      "lines": 76,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "对照最初的八项要求",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "OpenResearch 值得参考的实现",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "还需要优先处理的数据正确性问题",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "本次完成的界面改造",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "验证记录",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "建议的后续开发顺序",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "1. Node Context：先解决上下文边界",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "2. Experiment Snapshot：把一次运行变成可验证输入",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "3. Review / Merge：有证据地接受一条路线",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "4. Research Memory：沉淀经过验证的经验",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/research-graph.md",
+      "title": "Research graph foundation",
+      "bytes": 21241,
+      "lines": 397,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Object model",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Edge vocabulary",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Schema",
+          "class": "restates-code"
+        },
+        {
+          "text": "Atomic graph updates",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "UI slice",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Automatic graph building",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Experiment runs",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Agent-driven experiment loop",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "API harness",
+          "class": "restates-code"
+        },
+        {
+          "text": "Native harnesses",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Service API",
+          "class": "restates-code"
+        },
+        {
+          "text": "Invariants enforced now",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/research-mode-native-skills.md",
+      "title": "Research mode: opt-in IdeaSpark skills",
+      "bytes": 7279,
+      "lines": 124,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Integration",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "State, permissions and execution",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Upstream and maintenance",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Validation",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/research-ssh-workspace.md",
+      "title": "Research SSH workspace (preview)",
+      "bytes": 4151,
+      "lines": 16,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": []
+    },
+    {
+      "path": "docs/scoped-annotations.md",
+      "title": "Project-scoped paper annotations",
+      "bytes": 1973,
+      "lines": 46,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Scopes",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Migration",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "API/UI",
+          "class": "restates-code"
+        },
+        {
+          "text": "Still needed",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/session-comments.md",
+      "title": "Session comments",
+      "bytes": 4175,
+      "lines": 74,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Position contract",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Collaboration",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Visual evidence and verification",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/session-snapshot-export.md",
+      "title": "Session snapshot export",
+      "bytes": 2782,
+      "lines": 50,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Guest links are different",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Long PNG images",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Verification",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/slash-commands.md",
+      "title": "Conversation commands",
+      "bytes": 3010,
+      "lines": 45,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "State and recovery",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Verification",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/supabase-auth.md",
+      "title": "Supabase auth",
+      "bytes": 1411,
+      "lines": 37,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Configuration",
+          "class": "restates-code"
+        },
+        {
+          "text": "Flow",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "What this does not do yet",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Next",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-03-harness-controls.md",
+      "title": "Harness Controls Implementation Plan",
+      "bytes": 1298,
+      "lines": 11,
+      "kind": "implementation-plan",
+      "status": "historical",
+      "claims": []
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-03-native-codex.md",
+      "title": "Native Codex Implementation Plan",
+      "bytes": 3401,
+      "lines": 39,
+      "kind": "implementation-plan",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Task 1: Native execution and protocol",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Task 2: Desktop bridge and renderer",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Task 3: Verification and publication",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-04-native-harnesses.md",
+      "title": "Claude Code and OpenCode Implementation Plan",
+      "bytes": 2900,
+      "lines": 26,
+      "kind": "implementation-plan",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Tasks",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Acceptance details",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-03-native-codex-design.md",
+      "title": "Native Codex in main Work",
+      "bytes": 2635,
+      "lines": 26,
+      "kind": "design-spec",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Boundary",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Native controls",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Events and interactions",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Lifecycle and safety",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Evidence",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-04-native-harnesses-design.md",
+      "title": "Claude Code and OpenCode native Harnesses",
+      "bytes": 3066,
+      "lines": 33,
+      "kind": "design-spec",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "Runtime boundary",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Configuration and continuity",
+          "class": "restates-code"
+        },
+        {
+          "text": "Permissions and lifecycle",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "UI and capability limits",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Protocol references",
+          "class": "irreducible-judgment"
+        }
+      ]
+    },
+    {
+      "path": "docs/theme-tokens.md",
+      "title": "Theme tokens",
+      "bytes": 1518,
+      "lines": 48,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Rules",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Add or migrate a token",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Commands",
+          "class": "restates-code"
+        }
+      ]
+    },
+    {
+      "path": "docs/workbench-split-panes.md",
+      "title": "Workbench split panes",
+      "bytes": 3825,
+      "lines": 90,
+      "kind": "reference",
+      "status": "active",
+      "claims": [
+        {
+          "text": "Using splits",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Layout model",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Width behavior",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Limitations",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Verification",
+          "class": "restates-artifact"
+        }
+      ]
+    },
+    {
+      "path": "docs/workspace-session-model.md",
+      "title": "Project, workspace and session model",
+      "bytes": 8319,
+      "lines": 179,
+      "kind": "delivery-evidence",
+      "status": "historical",
+      "claims": [
+        {
+          "text": "What changed",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Data model",
+          "class": "restates-code"
+        },
+        {
+          "text": "Workspaces",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Session switcher",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Composer",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Screenshots",
+          "class": "restates-artifact"
+        },
+        {
+          "text": "Decisions on the open questions in #273",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Deliberately not in this slice",
+          "class": "irreducible-judgment"
+        },
+        {
+          "text": "Verification",
+          "class": "restates-artifact"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "path": "electron/assets/research-capabilities/packages/anndata/SKILL.md",
+      "name": "anndata",
+      "bytes": 15751
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/astropy/SKILL.md",
+      "name": "astropy",
+      "bytes": 17045
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/bgpt-paper-search/SKILL.md",
+      "name": "bgpt-paper-search",
+      "bytes": 7903
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/biopython/SKILL.md",
+      "name": "biopython",
+      "bytes": 17223
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/citation-management/SKILL.md",
+      "name": "citation-management",
+      "bytes": 16630
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/dask/SKILL.md",
+      "name": "dask",
+      "bytes": 17483
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/database-lookup/SKILL.md",
+      "name": "database-lookup",
+      "bytes": 27582
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/datalad/SKILL.md",
+      "name": "datalad",
+      "bytes": 17431
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/exa-search/SKILL.md",
+      "name": "exa-search",
+      "bytes": 6370
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/experimental-design/SKILL.md",
+      "name": "experimental-design",
+      "bytes": 16328
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/exploratory-data-analysis/SKILL.md",
+      "name": "exploratory-data-analysis",
+      "bytes": 14722
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/geopandas/SKILL.md",
+      "name": "geopandas",
+      "bytes": 15374
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/get-available-resources/SKILL.md",
+      "name": "get-available-resources",
+      "bytes": 11697
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/hypothesis-generation/SKILL.md",
+      "name": "hypothesis-generation",
+      "bytes": 16622
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/lamindb/SKILL.md",
+      "name": "lamindb",
+      "bytes": 8202
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/latex-posters/SKILL.md",
+      "name": "latex-posters",
+      "bytes": 10624
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/liteparse/SKILL.md",
+      "name": "liteparse",
+      "bytes": 12382
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/literature-review/SKILL.md",
+      "name": "literature-review",
+      "bytes": 12869
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/markdown-mermaid-writing/SKILL.md",
+      "name": "markdown-mermaid-writing",
+      "bytes": 16691
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/markitdown/SKILL.md",
+      "name": "markitdown",
+      "bytes": 12202
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/matplotlib/SKILL.md",
+      "name": "matplotlib",
+      "bytes": 16615
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/networkx/SKILL.md",
+      "name": "networkx",
+      "bytes": 16991
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/paper-lookup/SKILL.md",
+      "name": "paper-lookup",
+      "bytes": 26136
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/parallel-web/SKILL.md",
+      "name": "parallel-web",
+      "bytes": 8880
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/peer-review/SKILL.md",
+      "name": "peer-review",
+      "bytes": 13853
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/polars/SKILL.md",
+      "name": "polars",
+      "bytes": 13139
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/protocolsio-integration/SKILL.md",
+      "name": "protocolsio-integration",
+      "bytes": 13519
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/pydeseq2/SKILL.md",
+      "name": "pydeseq2",
+      "bytes": 10507
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/pymatgen/SKILL.md",
+      "name": "pymatgen",
+      "bytes": 18295
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/pymc/SKILL.md",
+      "name": "pymc",
+      "bytes": 10736
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/pytorch-lightning/SKILL.md",
+      "name": "pytorch-lightning",
+      "bytes": 10262
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/pyzotero/SKILL.md",
+      "name": "pyzotero",
+      "bytes": 8023
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/rdkit/SKILL.md",
+      "name": "rdkit",
+      "bytes": 8887
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/research-grants/SKILL.md",
+      "name": "research-grants",
+      "bytes": 17328
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/research-lookup/SKILL.md",
+      "name": "research-lookup",
+      "bytes": 17237
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/scanpy/SKILL.md",
+      "name": "scanpy",
+      "bytes": 20277
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/scholar-evaluation/SKILL.md",
+      "name": "scholar-evaluation",
+      "bytes": 12418
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/scientific-brainstorming/SKILL.md",
+      "name": "scientific-brainstorming",
+      "bytes": 14658
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/scientific-critical-thinking/SKILL.md",
+      "name": "scientific-critical-thinking",
+      "bytes": 13146
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/scientific-schematics/SKILL.md",
+      "name": "scientific-schematics",
+      "bytes": 20304
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/scientific-slides/SKILL.md",
+      "name": "scientific-slides",
+      "bytes": 21522
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/scientific-visualization/SKILL.md",
+      "name": "scientific-visualization",
+      "bytes": 15478
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/scientific-writing/SKILL.md",
+      "name": "scientific-writing",
+      "bytes": 14897
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/scikit-learn/SKILL.md",
+      "name": "scikit-learn",
+      "bytes": 13255
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/seaborn/SKILL.md",
+      "name": "seaborn",
+      "bytes": 13464
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/shap/SKILL.md",
+      "name": "shap",
+      "bytes": 16530
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/stable-baselines3/SKILL.md",
+      "name": "stable-baselines3",
+      "bytes": 14862
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/statistical-analysis/SKILL.md",
+      "name": "statistical-analysis",
+      "bytes": 23585
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/statistical-power/SKILL.md",
+      "name": "statistical-power",
+      "bytes": 17834
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/statsmodels/SKILL.md",
+      "name": "statsmodels",
+      "bytes": 12681
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/sympy/SKILL.md",
+      "name": "sympy",
+      "bytes": 13293
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/timesfm-forecasting/SKILL.md",
+      "name": "timesfm-forecasting",
+      "bytes": 9521
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/transformers/SKILL.md",
+      "name": "transformers",
+      "bytes": 11232
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/umap-learn/SKILL.md",
+      "name": "umap-learn",
+      "bytes": 21534
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/uncertainty-and-units/SKILL.md",
+      "name": "uncertainty-and-units",
+      "bytes": 21731
+    },
+    {
+      "path": "electron/assets/research-capabilities/packages/venue-templates/SKILL.md",
+      "name": "venue-templates",
+      "bytes": 13335
+    },
+    {
+      "path": "electron/assets/research-skills/idea-spark/SKILL.md",
+      "name": "idea-spark",
+      "bytes": 33863
+    },
+    {
+      "path": "electron/assets/research-skills/paper-deep-reading/SKILL.md",
+      "name": "paper-deep-reading",
+      "bytes": 5928
+    },
+    {
+      "path": "electron/assets/research-skills/paper2slides/claude/SKILL.md",
+      "name": "paper2slides",
+      "bytes": 15803
+    },
+    {
+      "path": "electron/assets/research-skills/paper2slides/codex/SKILL.md",
+      "name": "paper2slides",
+      "bytes": 17808
+    }
+  ]
+}
