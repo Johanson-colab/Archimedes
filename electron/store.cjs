@@ -1,8 +1,8 @@
 const { createHash, randomUUID } = require("node:crypto");
 const { findRepositoryUrl } = require("./paper-repository.cjs");
-const { detectGitState, gitBranch } = require("./git-state.cjs");
+const { detectGitState, gitBranch, gitOutput, runGit } = require("./git-state.cjs");
+const { inspectCodeState } = require("./research-graph/code-snapshot.cjs");
 const { normalizeWorkspaceName, suggestWorkspaceName, suggestRandomWorkspaceName, workspaceNameAvailable } = require("./workspace-names.cjs");
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
@@ -19,6 +19,8 @@ const GIT_STATES = new Set(["none", "empty", "ready", "nested", "suspicious"]);
 const WORKSPACE_KINDS = new Set(["shared", "worktree", "sandbox"]);
 /** Sandboxes are an isolated copy; never copy caches, VCS data, or the app DB. */
 const SANDBOX_SKIP = new Set([".git", ".archimedes", "node_modules", "dist", "build", ".next"]);
+const recoveredDatabases = new Set();
+const RECOVERED_TURN_NOTICE = "The app closed while this turn was running. You can continue in this chat. Check any partial changes before continuing.";
 // SQL functions stay shared; each bound facade selects its own state. A run
 // captures the facade/lease, so opening another window cannot redirect it.
 const workspaceContext = new AsyncLocalStorage();
@@ -1193,21 +1195,67 @@ function backfillPaperRepositories(db) {
 }
 
 /**
- * A run cannot survive the process that owned it: the container is gone, and no
- * session is left to stop. Leaving those rows as "running" makes the UI show a
- * Stop button for a job that no longer exists, so they are reconciled on open.
+ * A new process has no Reproduce session to stop. An SSH process may still be
+ * running on its host, so require the researcher to verify it before retrying.
  */
 function reconcileInterruptedReproductions(db) {
   const now = timestamp();
-  const stuck = db.prepare("SELECT id FROM reproductions WHERE status IN ('provisioning', 'running', 'diagnosing')").all();
+  const stuck = db.prepare(`SELECT reproductions.id, (
+    SELECT backend FROM reproduction_runs
+    WHERE reproduction_id = reproductions.id AND status = 'running' ORDER BY started_at DESC LIMIT 1
+  ) AS backend FROM reproductions WHERE status IN ('provisioning', 'running', 'diagnosing')`).all();
   if (!stuck.length) return 0;
-  const message = "The app stopped while this was running. Start it again.";
   for (const row of stuck) {
+    const message = /^ssh\b/i.test(row.backend || "")
+      ? "Remote process status is unconfirmed after the app closed. Check the SSH host before running again."
+      : "The app stopped while this was running. Start it again.";
     db.prepare("UPDATE reproductions SET status = 'blocked', error = ?, updated_at = ? WHERE id = ?").run(message, now, row.id);
-    db.prepare("UPDATE reproduction_runs SET status = 'interrupted', finished_at = ?, updated_at = ? WHERE reproduction_id = ? AND status = 'running'")
-      .run(now, now, row.id);
+    db.prepare("UPDATE reproduction_runs SET status = 'interrupted', error = ?, finished_at = ?, updated_at = ? WHERE reproduction_id = ? AND status = 'running'")
+      .run(message, now, now, row.id);
   }
   return stuck.length;
+}
+
+
+function reconcileInterruptedResearch(db) {
+  // A non-null local task identifies execution owned by this desktop process.
+  // Cloud-imported turns have no local task and may still be running elsewhere.
+  const turns = db.prepare(`SELECT t.id, t.thread_id, t.task_id, t.assistant_message,
+      r.status AS task_status, r.response AS task_response
+    FROM research_turns t JOIN task_runs r ON r.id = t.task_id
+    WHERE t.status = 'running'`).all();
+  const now = timestamp();
+  db.exec("BEGIN");
+  try {
+    for (const turn of turns) {
+      // finishTask may have been persisted just before an unexpected exit.
+      const status = turn.task_status === "running" ? "interrupted" : turn.task_status;
+      const savedResponse = turn.task_response || turn.assistant_message;
+      const response = savedResponse || RECOVERED_TURN_NOTICE;
+      db.prepare("UPDATE research_turns SET status = ?, assistant_message = ?, completed_at = ? WHERE id = ?").run(status, response, now, turn.id);
+      db.prepare("UPDATE task_runs SET status = ?, response = ? WHERE id = ?").run(status, response, turn.task_id);
+      const sequence = db.prepare("SELECT COALESCE(MAX(sequence), 0) + 1 AS value FROM research_events WHERE turn_id = ?").get(turn.id).value;
+      db.prepare("INSERT INTO research_events (id, thread_id, turn_id, sequence, type, payload_json, created_at) VALUES (?, ?, ?, ?, 'run_recovered', ?, ?)")
+        .run(randomUUID(), turn.thread_id, turn.id, sequence, JSON.stringify({ status, reason: "owning_process_exited", generated_notice: !savedResponse }), now);
+      if (status === "completed" && !db.prepare("SELECT 1 FROM research_events WHERE turn_id = ? AND type = 'assistant_message'").get(turn.id)) {
+        db.prepare("INSERT INTO research_events (id, thread_id, turn_id, sequence, type, payload_json, created_at) VALUES (?, ?, ?, ?, 'assistant_message', ?, ?)")
+          .run(randomUUID(), turn.thread_id, turn.id, sequence + 1, JSON.stringify({ text: response, status }), now);
+      }
+    }
+    for (const threadId of new Set(turns.map(turn => turn.thread_id))) {
+      const running = db.prepare("SELECT 1 FROM research_turns WHERE thread_id = ? AND status = 'running' LIMIT 1").get(threadId);
+      const latest = db.prepare("SELECT status FROM research_turns WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(threadId);
+      const status = running ? "running" : ["failed", "incomplete"].includes(latest?.status) ? "error" : "idle";
+      db.prepare("UPDATE research_threads SET status = ?, updated_at = ? WHERE id = ?").run(status, now, threadId);
+    }
+    db.prepare("UPDATE task_runs SET status = 'interrupted', response = CASE WHEN response = '' THEN ? ELSE response END WHERE status = 'running'").run(RECOVERED_TURN_NOTICE);
+    db.prepare("UPDATE agent_actions SET status = 'rejected', resolved_at = ? WHERE status = 'pending'").run(now);
+    db.prepare("UPDATE command_runs SET status = 'interrupted', completed_at = ? WHERE status = 'running'").run(now);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 function canonicalizeStoredWorkspacePaths(db) {
@@ -1227,16 +1275,21 @@ function reconcileInterruptedExperimentRuns(db) {
     const now = timestamp();
     for (const row of rows) {
       let alive = false;
-      if (row.pid) {
+      const pid = Number(row.pid);
+      if (Number.isSafeInteger(pid) && pid > 0) {
         try {
-          process.kill(Number(row.pid), 0);
+          process.kill(pid, 0);
           alive = true;
         } catch (error) {
           // EPERM means the process exists but belongs to another user.
           alive = error?.code === "EPERM";
         }
       }
-      if (alive) continue;
+      if (alive) {
+        db.prepare("UPDATE experiment_runs SET error = ?, updated_at = ? WHERE id = ?")
+          .run("A process with the saved PID is still present. Verify its identity before stopping or rerunning it.", now, row.id);
+        continue;
+      }
       db.prepare("UPDATE experiment_runs SET status = 'failed', error = ?, ended_at = ?, updated_at = ? WHERE id = ?")
         .run("The run process is no longer available.", now, now, row.id);
     }
@@ -1305,9 +1358,16 @@ function initializeWorkspace(state, workspacePath) {
   schema(database);
   state.localIdentity = localIdentity;
   canonicalizeStoredWorkspacePaths(database);
-  reconcileInterruptedExperimentRuns(database);
   backfillPaperRepositories(database);
-  reconcileInterruptedReproductions(database);
+  // Reopening a file through another folder does not create a new process owner.
+  const file = fs.statSync(databasePath, { bigint: true });
+  const identity = `${file.dev}:${file.ino}:${file.birthtimeNs}`;
+  if (!recoveredDatabases.has(identity)) {
+    reconcileInterruptedExperimentRuns(database);
+    reconcileInterruptedReproductions(database);
+    reconcileInterruptedResearch(database);
+    recoveredDatabases.add(identity);
+  }
   migrateLegacyTasks(database);
   seedLibraries(database);
   ensureProjectLibraries(database);
@@ -2302,22 +2362,28 @@ function resolveProjectRoot(project) {
   return activeWorkspace() ? path.resolve(activeWorkspace()) : "";
 }
 
-function refreshProjectGitState(db, projectId) {
+async function refreshProjectGitState(projectId) {
+  const db = requireDatabase();
   const project = db.prepare("SELECT * FROM research_projects WHERE id = ?").get(projectId);
   if (!project) return null;
   const root = resolveProjectRoot(project);
   let state = "none";
   let branch = null;
   try {
-    state = normalizeGitState(detectGitState(root));
-    branch = state === "ready" ? gitBranch(root) : null;
+    state = normalizeGitState(await detectGitState(root));
+    branch = await gitBranch(root, state);
   } catch {
     state = "none";
     branch = null;
   }
-  db.prepare("UPDATE research_projects SET git_state = ?, git_branch = ? WHERE id = ?")
-    .run(state, branch, projectId);
+  db.prepare("UPDATE research_projects SET git_state = ?, git_branch = ? WHERE id = ? AND workspace_path IS ?")
+    .run(state, branch, projectId, project.workspace_path);
   return db.prepare("SELECT * FROM research_projects WHERE id = ?").get(projectId);
+}
+
+async function refreshWorkspaceGitStates() {
+  const projects = requireDatabase().prepare("SELECT id FROM research_projects").all();
+  for (const project of projects) await refreshProjectGitState(project.id);
 }
 
 /**
@@ -2458,7 +2524,6 @@ function migrateProjectWorkspaces(db) {
         AND (workspace_id IS NULL OR workspace_id = ''
           OR workspace_id NOT IN (SELECT id FROM project_workspaces WHERE project_id = ?))
     `).run(workspace.id, project.id, project.id);
-    refreshProjectGitState(db, project.id);
   }
   assignMissingWorkspaceNames(db);
   db.prepare(`
@@ -2487,7 +2552,7 @@ function createSandboxCopy(source, destination) {
   copyDirectory(source, destination);
 }
 
-function createProjectWorkspace({ projectId, kind = "shared", name = "", baseCommit = null } = {}) {
+async function createProjectWorkspaceInternal({ projectId, kind = "shared", name = "", baseCommit = null } = {}, experiment = null) {
   const db = requireDatabase();
   if (typeof projectId !== "string" || !projectId) throw new Error("A project is required.");
   if (!WORKSPACE_KINDS.has(kind)) throw new Error("Unknown workspace kind.");
@@ -2508,9 +2573,12 @@ function createProjectWorkspace({ projectId, kind = "shared", name = "", baseCom
   const now = timestamp();
   let workspaceRoot;
   let baseRef = null;
+  let branch = null;
+  let commit = null;
 
   if (kind === "worktree") {
-    const refreshed = refreshProjectGitState(db, projectId);
+    const refreshed = await refreshProjectGitState(projectId);
+    if (!refreshed || resolveProjectRoot(refreshed) !== root) throw new Error("The project folder changed. Try again.");
     if (refreshed?.git_state !== "ready") {
       throw new Error("Create a commit in the project repository before opening a worktree.");
     }
@@ -2518,14 +2586,10 @@ function createProjectWorkspace({ projectId, kind = "shared", name = "", baseCom
     baseRef = baseCommit || refreshed.git_branch || "HEAD";
     workspaceRoot = path.join(root, ".archimedes", "worktrees", shortId);
     fs.mkdirSync(path.dirname(workspaceRoot), { recursive: true });
-    const branch = `archimedes/${shortId}`;
-    const result = spawnSync("git", ["-C", root, "worktree", "add", "-b", branch, workspaceRoot, baseRef], {
-      encoding: "utf8",
-      timeout: 120_000,
-      windowsHide: true,
-    });
-    if (result.error || result.status !== 0) {
-      fs.rmSync(workspaceRoot, { recursive: true, force: true });
+    branch = `archimedes/${shortId}`;
+    const result = await runGit(root, ["worktree", "add", "-b", branch, workspaceRoot, baseRef], { timeout: 120_000 });
+    if (result.status !== 0) {
+      await fs.promises.rm(workspaceRoot, { recursive: true, force: true });
       const detail = String(result.stderr || result.stdout || result.error?.message || "").trim();
       throw new Error(`Could not create the worktree${detail ? `: ${detail}` : "."}`);
     }
@@ -2534,18 +2598,52 @@ function createProjectWorkspace({ projectId, kind = "shared", name = "", baseCom
     createSandboxCopy(root, workspaceRoot);
   }
 
-  const resolvedName = requestedName || suggestWorkspaceName(db);
-  db.prepare(`
-    INSERT INTO project_workspaces (id, project_id, kind, name, root, base_ref, last_session_id, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)
-  `).run(id, projectId, kind, resolvedName, workspaceRoot, baseRef, now, now);
-  recordAuditEvent(db, {
-    projectId,
-    action: "workspace.created",
-    targetType: "workspace",
-    targetId: id,
-    metadata: { kind, name: resolvedName, root: workspaceRoot, baseRef },
-  });
+  try {
+    if (experiment) {
+      commit = await gitOutput(workspaceRoot, ["rev-parse", "--verify", "HEAD"]);
+      if (!commit) throw new Error("Could not read the experiment workspace base commit.");
+      if (experimentWorkspaceBase(experiment.nodeId, experiment.parentRunId).baseCommit !== baseCommit) {
+        throw new Error("The experiment worktree base changed. Try again.");
+      }
+    }
+    if (branch) {
+      const current = getResearchProject(projectId);
+      if (!current || current.archived_at || resolveProjectRoot(current) !== root) throw new Error("The project folder changed. Try again.");
+      if (!canAccessProject(projectId, "editor")) throw new Error("You do not have permission to change this project.");
+      if (requestedName && !workspaceNameAvailable(db, projectId, requestedName)) {
+        throw new Error("A workspace with this name already exists in this project.");
+      }
+    }
+    const resolvedName = requestedName || suggestWorkspaceName(db);
+    db.exec("BEGIN");
+    try {
+      db.prepare(`
+        INSERT INTO project_workspaces (id, project_id, kind, name, root, base_ref, last_session_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)
+      `).run(id, projectId, kind, resolvedName, workspaceRoot, baseRef, now, now);
+      if (experiment) {
+        db.prepare("INSERT INTO experiment_workspaces (node_id, workspace_id, base_commit, branch_name, created_at, parent_run_id) VALUES (?, ?, ?, ?, ?, ?)")
+          .run(experiment.nodeId, id, commit, branch, now, experiment.parentRunId);
+      }
+      recordAuditEvent(db, {
+        projectId,
+        action: "workspace.created",
+        targetType: "workspace",
+        targetId: id,
+        metadata: { kind, name: resolvedName, root: workspaceRoot, baseRef },
+      });
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  } catch (error) {
+    if (branch) {
+      await removeGitWorktree(root, workspaceRoot);
+      await runGit(root, ["branch", "-D", branch]);
+    }
+    throw error;
+  }
   return getProjectWorkspace(id);
 }
 
@@ -2592,7 +2690,7 @@ function experimentWorkspaceBase(nodeId, parentRunId = null) {
   return { parentRunId: run.id, baseCommit: run.commit_sha };
 }
 
-function createExperimentWorkspace(nodeId, { parentRunId = null } = {}) {
+async function createExperimentWorkspace(nodeId, { parentRunId = null } = {}) {
   const base = experimentWorkspaceBase(nodeId, parentRunId);
   const node = getResearchNode(nodeId);
   const existing = getExperimentWorkspace(nodeId);
@@ -2600,19 +2698,7 @@ function createExperimentWorkspace(nodeId, { parentRunId = null } = {}) {
     if (existing.parent_run_id !== base.parentRunId) throw new Error("This experiment workspace is already tied to a different base.");
     return { workspace: existing, existing: true };
   }
-  const workspace = createProjectWorkspace({ projectId: node.project_id, kind: "worktree", baseCommit: base.baseCommit });
-  const commit = spawnSync("git", ["-C", workspace.root, "rev-parse", "--verify", "HEAD"], { encoding: "utf8", timeout: 5000, windowsHide: true });
-  if (commit.error || commit.status !== 0 || !String(commit.stdout || "").trim()) {
-    deleteProjectWorkspace(workspace.id);
-    throw new Error("Could not read the experiment workspace base commit.");
-  }
-  try {
-    requireDatabase().prepare("INSERT INTO experiment_workspaces (node_id, workspace_id, base_commit, branch_name, created_at, parent_run_id) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(nodeId, workspace.id, String(commit.stdout).trim(), `archimedes/${workspace.id.slice(0, 8)}`, timestamp(), base.parentRunId);
-  } catch (error) {
-    deleteProjectWorkspace(workspace.id);
-    throw error;
-  }
+  await createProjectWorkspace({ projectId: node.project_id, kind: "worktree", baseCommit: base.baseCommit }, { nodeId, parentRunId: base.parentRunId });
   return { workspace: getExperimentWorkspace(nodeId), existing: false };
 }
 
@@ -2643,7 +2729,13 @@ function renameProjectWorkspace(id, name) {
   return getProjectWorkspace(id);
 }
 
-function deleteProjectWorkspace(id) {
+async function removeGitWorktree(root, workspaceRoot) {
+  const result = await runGit(root, ["worktree", "remove", "--force", workspaceRoot], { timeout: 60_000 });
+  if (result.status !== 0) await fs.promises.rm(workspaceRoot, { recursive: true, force: true });
+  await runGit(root, ["worktree", "prune"], { timeout: 30_000 });
+}
+
+async function deleteProjectWorkspaceInternal(id) {
   const db = requireDatabase();
   const workspace = db.prepare("SELECT * FROM project_workspaces WHERE id = ?").get(id);
   if (!workspace) throw new Error("Workspace not found.");
@@ -2653,19 +2745,14 @@ function deleteProjectWorkspace(id) {
     throw new Error("This workspace is linked to an experiment and cannot be deleted here.");
   }
   const project = db.prepare("SELECT * FROM research_projects WHERE id = ?").get(workspace.project_id);
-  const fallback = ensureProjectSharedWorkspace(db, project);
+  let fallback = ensureProjectSharedWorkspace(db, project);
   if (workspace.kind === "worktree") {
-    const result = spawnSync("git", ["-C", resolveProjectRoot(project), "worktree", "remove", "--force", workspace.root], {
-      encoding: "utf8",
-      timeout: 60_000,
-      windowsHide: true,
-    });
-    if (result.error || result.status !== 0) fs.rmSync(workspace.root, { recursive: true, force: true });
-    spawnSync("git", ["-C", resolveProjectRoot(project), "worktree", "prune"], {
-      encoding: "utf8",
-      timeout: 30_000,
-      windowsHide: true,
-    });
+    await removeGitWorktree(resolveProjectRoot(project), workspace.root);
+    if (!getProjectWorkspace(id)) return { deleted: true };
+    // Another window may have rebound the project folder while Git was
+    // removing the worktree. Migrate sessions to the current shared root.
+    const currentProject = db.prepare("SELECT * FROM research_projects WHERE id = ?").get(workspace.project_id);
+    fallback = currentProject ? ensureProjectSharedWorkspace(db, currentProject) : null;
   } else {
     fs.rmSync(workspace.root, { recursive: true, force: true });
   }
@@ -2684,6 +2771,26 @@ function deleteProjectWorkspace(id) {
     metadata: { kind: workspace.kind, root: workspace.root },
   });
   return { deleted: true };
+}
+
+let pendingWorkspaceMutations = 0;
+
+async function trackWorkspaceMutation(work) {
+  pendingWorkspaceMutations += 1;
+  try { return await work(); }
+  finally { pendingWorkspaceMutations -= 1; }
+}
+
+function createProjectWorkspace(args = {}, experiment = null) {
+  return trackWorkspaceMutation(() => createProjectWorkspaceInternal(args, experiment));
+}
+
+function deleteProjectWorkspace(id) {
+  return trackWorkspaceMutation(() => deleteProjectWorkspaceInternal(id));
+}
+
+function hasPendingWorkspaceMutations() {
+  return pendingWorkspaceMutations > 0;
 }
 
 function setWorkspaceLastSession(workspaceId, sessionId) {
@@ -2740,13 +2847,13 @@ function createResearchProject({ name, description = "", workspacePath = "" }) {
   ensureProjectMember(db, project.id, project.owner_id, "owner");
   ensureProjectEnvironment(db, project);
   ensureProjectSharedWorkspace(db, project);
-  const refreshed = refreshProjectGitState(db, project.id);
+  const stored = getResearchProject(project.id);
   ensureProjectLibraries(db);
   return {
     ...project,
-    environment_id: refreshed?.environment_id ?? null,
-    git_state: refreshed?.git_state ?? "none",
-    git_branch: refreshed?.git_branch ?? null,
+    environment_id: stored.environment_id,
+    git_state: stored.git_state,
+    git_branch: stored.git_branch,
   };
 }
 
@@ -2825,12 +2932,11 @@ function setResearchProjectWorkspace(id, workspacePath) {
   const resolvedWorkspace = normalizeWorkspacePath(workspacePath);
   if (!resolvedWorkspace) throw new Error("A project folder is required.");
   const now = timestamp();
-  const result = db.prepare("UPDATE research_projects SET workspace_path = ?, updated_at = ? WHERE id = ?")
+  const result = db.prepare("UPDATE research_projects SET workspace_path = ?, updated_at = ?, git_state = 'none', git_branch = NULL WHERE id = ?")
     .run(resolvedWorkspace, now, id);
   if (!result.changes) throw new Error("Research project not found.");
   const project = db.prepare("SELECT * FROM research_projects WHERE id = ?").get(id);
   ensureProjectSharedWorkspace(db, project);
-  refreshProjectGitState(db, id);
   return listResearchProjects().find((item) => item.id === id)
     || listResearchProjects({ archived: true }).find((item) => item.id === id);
 }
@@ -3495,7 +3601,7 @@ function listExperimentRuns({ projectId = null, threadId = null, nodeId = null }
     .map(hydrateExperimentRun);
 }
 
-function createExperimentRun({
+async function createExperimentRun({
   id = randomUUID(),
   projectId,
   threadId,
@@ -3509,6 +3615,8 @@ function createExperimentRun({
   metricsJson = "{}",
   experimentWorkspaceId = null,
   codeSnapshot = null,
+  verifyStart,
+  expectedRevisionId = null,
 } = {}) {
   if (!projectId || !threadId || !nodeId) throw new Error("A project, session, and experiment node are required to start a run.");
   if (!["starting", "running"].includes(status)) throw new Error("A new experiment run must start or run.");
@@ -3516,11 +3624,33 @@ function createExperimentRun({
   if (!text) throw new Error("An experiment run requires a command.");
   const runCwd = String(cwd || "").trim();
   if (!runCwd) throw new Error("An experiment run requires a working folder.");
+  let workspaceProvenance = null;
+  if (experimentWorkspaceId) {
+    if (!canAccessProject(projectId, "editor")) throw new Error("You do not have permission to start this experiment.");
+    const linked = getExperimentWorkspace(nodeId);
+    if (!linked || linked.id !== experimentWorkspaceId || linked.project_id !== projectId) throw new Error("The experiment workspace does not match this run.");
+    const branch = await gitOutput(linked.root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    if (branch !== linked.branch_name) throw new Error("The experiment worktree is no longer on its recorded branch.");
+    const realRoot = fs.realpathSync(linked.root);
+    const realCwd = fs.realpathSync(runCwd);
+    if (realCwd !== realRoot && !realCwd.startsWith(`${realRoot}${path.sep}`)) throw new Error("The run folder is outside the experiment workspace.");
+    workspaceProvenance = { id: linked.id, root: linked.root, branchName: linked.branch_name, baseCommit: linked.base_commit, parentRunId: linked.parent_run_id };
+  }
+  verifyStart?.();
+  if (codeSnapshot && workspaceProvenance) {
+    const currentCode = await inspectCodeState(workspaceProvenance.root);
+    if (currentCode.commit !== codeSnapshot.commit) {
+      throw new Error("The experiment commit changed while saving its code snapshot. Try again.");
+    }
+  }
   const node = getResearchNode(nodeId);
   if (!node) throw new Error("Research node not found.");
   if (node.kind !== "experiment") throw new Error("Only an experiment node can start a run.");
   if (node.project_id !== projectId || node.thread_id !== threadId) throw new Error("The experiment does not belong to this session.");
   if (node.archived || node.status === "retracted") throw new Error("Restore the experiment before starting a run.");
+  if (expectedRevisionId && node.current_revision_id !== expectedRevisionId) {
+    throw new Error("The experiment changed while its run was being prepared. Start the run again.");
+  }
   if (!canAccessProject(projectId, "editor")) throw new Error("You do not have permission to start this experiment.");
   const active = requireDatabase().prepare("SELECT id FROM experiment_runs WHERE node_id = ? AND status IN ('starting', 'running') LIMIT 1").get(nodeId);
   if (active) throw new Error("This experiment already has a run in progress.");
@@ -3552,19 +3682,6 @@ function createExperimentRun({
         childNodeId: current.nodeId, childRevisionId: current.revisionId, relationship: edge.kind });
       pending.push({ nodeId: parent.id, revisionId: edge.from_revision });
     }
-  }
-  let workspaceProvenance = null;
-  if (experimentWorkspaceId) {
-    const linked = getExperimentWorkspace(nodeId);
-    if (!linked || linked.id !== experimentWorkspaceId) throw new Error("The experiment workspace does not match this run.");
-    const branch = spawnSync("git", ["-C", linked.root, "symbolic-ref", "--quiet", "--short", "HEAD"], { encoding: "utf8", timeout: 5000, windowsHide: true });
-    if (branch.error || branch.status !== 0 || String(branch.stdout || "").trim() !== linked.branch_name) {
-      throw new Error("The experiment worktree is no longer on its recorded branch.");
-    }
-    const realRoot = fs.realpathSync(linked.root);
-    const realCwd = fs.realpathSync(runCwd);
-    if (realCwd !== realRoot && !realCwd.startsWith(`${realRoot}${path.sep}`)) throw new Error("The run folder is outside the experiment workspace.");
-    workspaceProvenance = { id: linked.id, root: linked.root, branchName: linked.branch_name, baseCommit: linked.base_commit, parentRunId: linked.parent_run_id };
   }
   const provenance = JSON.stringify({ experimentRevisionId: node.current_revision_id, ideas, ancestry, workspace: workspaceProvenance, codeSnapshot });
   const now = timestamp();
@@ -4052,6 +4169,11 @@ function getResearchThread(id) {
     // order across the whole thread, so expose a thread-wide ordinal.
     return { id: event.id, turn_id: event.turn_id, sequence: event.sequence, ordinal: index + 1, type: event.type, payload, created_at: event.created_at };
   });
+  // Older recovery records have the reason but no generated_notice field.
+  // Match their exact fallback text below. New records also distinguish a
+  // saved model answer that happens to contain the same text.
+  const recoveryNoticeTurns = new Set(events.filter((event) => event.type === "run_recovered"
+    && event.payload?.reason === "owning_process_exited" && event.payload.generated_notice !== false).map((event) => event.turn_id));
   const changeSets = db.prepare(`
     SELECT agent_actions.id, agent_actions.task_id, agent_actions.kind, agent_actions.payload_json,
       agent_actions.status, agent_actions.created_at, agent_actions.resolved_at, research_turns.id AS turn_id
@@ -4091,7 +4213,8 @@ function getResearchThread(id) {
     messages: turns.flatMap((turn) => {
       const items = [{ id: `${turn.id}:user`, turn_id: turn.id, role: "user", text: turn.user_message, attachments: attachmentsByTurn.get(turn.id) || [], created_at: turn.created_at }];
       if (turn.assistant_message) {
-        items.push({ id: `${turn.id}:assistant`, turn_id: turn.id, role: "assistant", text: turn.assistant_message, created_at: turn.completed_at || turn.created_at, sources: sourcesByTurn.get(turn.id) || [] });
+        const recoveryNotice = recoveryNoticeTurns.has(turn.id) && turn.assistant_message === RECOVERED_TURN_NOTICE;
+        items.push({ id: `${turn.id}:assistant`, turn_id: turn.id, role: "assistant", text: turn.assistant_message, created_at: turn.completed_at || turn.created_at, sources: sourcesByTurn.get(turn.id) || [], ...(recoveryNotice ? { recoveryNotice } : {}) });
       }
       return items;
     }),
@@ -4810,7 +4933,10 @@ module.exports = {
   createLibrary,
   createAction,
   createResearchProject,
+  refreshProjectGitState,
+  refreshWorkspaceGitStates,
   createProjectWorkspace,
+  hasPendingWorkspaceMutations,
   defaultProjectWorkspace,
   deleteProjectWorkspace,
   getProjectWorkspace,
