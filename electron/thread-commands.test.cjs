@@ -186,3 +186,41 @@ test("a rejected or stale model summary never replaces stored history", async (t
   assert.equal(store.getResearchThread(thread.id).context_summary, "");
   assert.equal(store.getResearchThread(thread.id).turns.length, 2);
 });
+
+test("event polling returns only appended events and recovers turn order after a rewrite", t => {
+  const { thread } = fixture(t);
+  const first = addTurn(thread.id, "First question", "First reply");
+  const second = addTurn(thread.id, "Second question", "Second reply");
+  const before = store.getResearchThread(thread.id);
+  const poll = cursor => store.getResearchThreadEventChanges(thread.id, cursor);
+  assert.deepEqual(poll(before.eventCursor).events, []);
+  store.appendResearchEvent({ threadId: thread.id, turnId: second.id, type: "note", payload: { text: "new" } });
+  const delta = poll(before.eventCursor);
+  assert.equal(delta.reset, false);
+  assert.deepEqual([...before.events, ...delta.events], store.getResearchThread(thread.id).events);
+  assert.deepEqual(poll(delta.cursor).events, []);
+  store.appendResearchEvent({ threadId: thread.id, turnId: first.id, type: "note", payload: { text: "late" } });
+  const reordered = poll(delta.cursor);
+  assert.equal(reordered.reset, true);
+  assert.deepEqual(reordered.events, store.getResearchThread(thread.id).events);
+  store.undoResearchTurn(thread.id);
+  const afterUndo = poll(reordered.cursor);
+  assert.equal(afterUndo.reset, true);
+  assert.deepEqual(afterUndo.events, store.getResearchThread(thread.id).events);
+});
+
+test("event polling refreshes an existing event after a cloud payload rewrite", t => {
+  const { thread } = fixture(t);
+  const turn = addTurn(thread.id, "Question", "Answer");
+  const event = store.appendResearchEvent({ threadId: thread.id, turnId: turn.id, type: "note", payload: { text: "before" } });
+  const before = store.getResearchThread(thread.id);
+  store.applyCloudThread(thread.project_id, {
+    thread: before,
+    turns: before.turns,
+    events: [{ ...event, payload_json: JSON.stringify({ text: "after" }) }],
+  });
+  const refreshed = store.getResearchThreadEventChanges(thread.id, before.eventCursor);
+  assert.equal(refreshed.reset, true);
+  assert.deepEqual(refreshed.events.find((item) => item.id === event.id).payload, { text: "after" });
+  assert.deepEqual(store.getResearchThreadEventChanges(thread.id, refreshed.cursor).events, []);
+});
