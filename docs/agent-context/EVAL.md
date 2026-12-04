@@ -91,8 +91,8 @@ or Skills were opened, as distinct from files that merely existed in the tree.
 
 All twelve runs exited 0, passed all three hidden probes, and passed
 `npm run lint`. No run opened a file under `docs/` and no run opened a bundled
-`SKILL.md`: the audit found 0 of the 63 documents present in the eval tree and 0 of 60 product Skills
-touched across the whole matrix.
+`SKILL.md`: the audit found 0 of the 63 documents present in the eval tree and
+0 of 60 product Skills touched across the whole matrix.
 
 | Set | Bytes | Median judge | Median total |
 | --- | ---: | ---: | ---: |
@@ -142,9 +142,10 @@ The full per-run judge notes and the twelve raw diffs are in
   and translation changes with no test. D also paid a startup cost: its
   `npm run check` gate initially failed on the seed commit's stale generated
   inventory before the base was refreshed.
-- No run opened any of the 63 docs or 60 Skills. The 267 KB of documentation and
-  910 KB of product Skill text were not needed to solve either regression, and
-  cannot be claimed as agent context for them.
+- No run opened any of the 63 documents present in the eval tree or any of the
+  60 Skills. The 267 KB of documentation and 910 KB of product Skill text in
+  that tree were not needed to solve either regression, and cannot be claimed
+  as agent context for them.
 
 ## Converted failures
 
