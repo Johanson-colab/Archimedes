@@ -1,9 +1,35 @@
-const { canonicalTitleKey, identifier, titleIdentity, compatibleTitleMetadata } = require("./bibliography-records.cjs");
+const { canonicalTitleKey, identifier, titleIdentity } = require("./bibliography-records.cjs");
 
 function titleFingerprint(paper) {
   if (!paper.canonical_key.startsWith("title:") || Object.entries(identifier).some(([key, normalize]) => normalize(paper[key]))) return null;
   const fingerprint = canonicalTitleKey(paper);
   return fingerprint === canonicalTitleKey({ title: paper.title }) ? null : fingerprint;
+}
+
+function authorNames(authors) {
+  return (Array.isArray(authors) ? authors : []).map((author) => {
+    const raw = String(author).trim();
+    const split = /^(.+?),\s*(.+)$/.exec(raw);
+    return (split ? `${split[2]} ${split[1]}` : raw).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  }).filter(Boolean).sort();
+}
+
+function metadataCompatible(left, right) {
+  if (left.year && right.year && left.year !== right.year) return false;
+  const saved = authorNames(left.authors), imported = authorNames(right.authors);
+  if (!saved.length || !imported.length) return true;
+  if (saved.join("|") === imported.join("|")) return true;
+  const prefix = (names) => names.at(-1) === "others" ? names.slice(0, -1) : null;
+  const savedPrefix = prefix(saved), importedPrefix = prefix(imported);
+  return Boolean(savedPrefix && imported.join(" ").startsWith(savedPrefix.join(" ")))
+    || Boolean(importedPrefix && saved.join(" ").startsWith(importedPrefix.join(" ")));
+}
+
+function identifiersCompatible(left, right) {
+  return Object.entries(identifier).every(([field, normalize]) => {
+    const a = normalize(left[field]), b = normalize(right[field]);
+    return !a || !b || a === b;
+  });
 }
 
 function hasInitialPaperState(paper) {
@@ -23,42 +49,36 @@ function createLibrarySync({ store, api } = {}) {
     const remoteById = new Map(remoteLibraries.map((library) => [library.id, library]));
     let localLibraries = store.listLibraries(projectId);
     let visiblePapers;
+    const claimedCloudIds = new Set();
 
     async function matchingCloudTitlePaper(paper) {
       const fingerprint = titleFingerprint(paper);
-      if (!fingerprint) return null;
       // Read existing cloud references before uploading a title-only identity.
       // Enrichment can leave the saved key behind the current bibliographic metadata.
-      visiblePapers ??= (async () => {
-        const otherProjects = typeof api.listProjects === "function" ? await api.listProjects() : [];
-        const otherLibraries = await Promise.all(otherProjects
-          .map(item => String(item.id || "").trim())
-          .filter(id => id && id !== project.cloud_project_id)
-          .map(id => api.listLibraries(id)));
-        const libraries = [...remoteLibraries, ...otherLibraries.flat()];
-        const lists = await Promise.all(libraries.map(library => api.listPapers(library.id)));
-        const byKey = new Map(lists.flat().map(item => [item.canonical_key, item]));
-        const byFingerprint = new Map();
-        const byTitle = new Map();
-        for (const item of byKey.values()) {
-          const identity = titleFingerprint(item);
-          if (identity) byFingerprint.set(identity, byFingerprint.has(identity) ? null : item);
-          const normalizedTitle = titleIdentity(item.title);
-          if (normalizedTitle) byTitle.set(normalizedTitle, [...(byTitle.get(normalizedTitle) || []), item]);
-        }
-        return { byKey, byFingerprint, byTitle };
-      })();
+      visiblePapers ??= Promise.all(remoteLibraries.map(library => api.listPapers(library.id)))
+        .then(lists => {
+          const byKey = new Map(lists.flat().map(item => [item.canonical_key, item]));
+          const byFingerprint = new Map();
+          const byTitle = new Map();
+          for (const item of byKey.values()) {
+            const identity = titleFingerprint(item);
+            if (identity) byFingerprint.set(identity, byFingerprint.has(identity) ? null : item);
+            const titleKey = titleIdentity(item.title);
+            if (titleKey) byTitle.set(titleKey, [...(byTitle.get(titleKey) || []), item]);
+          }
+          return { byKey, byFingerprint, byTitle };
+        });
       const { byKey, byFingerprint, byTitle } = await visiblePapers;
       if (byKey.has(paper.canonical_key)) return null;
-      const exact = byFingerprint.get(fingerprint);
-      if (exact) return exact;
-      // A missing year or a truncated author list can make the saved key differ
-      // from the current fingerprint without describing a different work.
-      const candidates = (byTitle.get(titleIdentity(paper.title)) || []).filter(item =>
-        String(item.canonical_key || "").startsWith("title:")
-        && !Object.entries(identifier).some(([key, normalize]) => normalize(item[key]))
-        && compatibleTitleMetadata({ year: item.year, authors_json: JSON.stringify(item.authors || []) }, paper));
-      return candidates.length === 1 ? candidates[0] : null;
+      const fingerprintMatch = fingerprint ? byFingerprint.get(fingerprint) : null;
+      if (fingerprintMatch && !claimedCloudIds.has(fingerprintMatch.id)) return fingerprintMatch;
+      // A legacy cloud row may have only a title, or may lack author/year
+      // metadata that the fresh import now has. Fall back to an unambiguous
+      // metadata-compatible title match instead of uploading a duplicate.
+      const titleKey = titleIdentity(paper.title);
+      const legacy = titleKey ? (byTitle.get(titleKey) || []).filter((item) =>
+        !claimedCloudIds.has(item.id) && identifiersCompatible(item, paper) && metadataCompatible(item, paper)) : [];
+      return legacy.length === 1 ? legacy[0] : null;
     }
 
     // Local -> cloud: create missing cloud libraries and attach papers.
@@ -107,6 +127,7 @@ function createLibrarySync({ store, api } = {}) {
             conference: paper.conference,
           });
           const linked = store.linkPaperToCloud(paper.id, cloudPaper.id);
+          claimedCloudIds.add(cloudPaper.id);
           if (match?.state_updated_at && match.id === cloudPaper.id && hasInitialPaperState(linked)) {
             // A fresh import has a timestamp even though nobody edited its defaults.
             store.applyCloudPaperState(linked.id, match);

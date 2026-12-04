@@ -1,3 +1,4 @@
+import type { ManuscriptReviewFinding, ManuscriptReviewRequest } from "./manuscript-handoff";
 import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import StreamingMessage, { createAssistantStream, useAssistantStreamHasText, type AssistantDraft, type AssistantStream } from "./StreamingMessage";
@@ -76,7 +77,7 @@ import SessionComments, { type SessionCommentsScope } from "./SessionComments";
 import AccountChip from "./AccountChip";
 import packageMetadata from "../package.json";
 import AuthModal from "./AuthModal";
-import { useUISettings } from "./i18n";
+import { displayPreferenceStorage, useUISettings } from "./i18n";
 import { moveSidebarOrder, orderSidebarIds, readSidebarOrder, reconcileSidebarOrder, writeSidebarOrder, type SidebarOrderGroup } from "./sidebar-order";
 import { readSidebarSectionCollapse, writeSidebarSectionCollapse, type SidebarSectionId } from "./sidebar-section-collapse";
 import { type PaperOpenRequest } from "./PaperWritingView";
@@ -1348,23 +1349,23 @@ function clampSidebarWidth(value: number) {
 
 function readSidebarWidth() {
   if (typeof window === "undefined") return SIDEBAR_DEFAULT_WIDTH;
-  const stored = Number(window.localStorage.getItem("archimedes-sidebar-width"));
+  const stored = Number(displayPreferenceStorage.getItem("archimedes-sidebar-width"));
   return Number.isFinite(stored) && stored > 0 ? clampSidebarWidth(stored) : SIDEBAR_DEFAULT_WIDTH;
 }
 
 function readSidebarHidden() {
   if (typeof window === "undefined") return false;
-  return window.localStorage.getItem("archimedes-sidebar-hidden") === "true";
+  return displayPreferenceStorage.getItem("archimedes-sidebar-hidden") === "true";
 }
 
 function readResearchPanelOpen() {
   if (typeof window === "undefined") return false;
-  return window.localStorage.getItem("archimedes-research-panel-open") === "true";
+  return displayPreferenceStorage.getItem("archimedes-research-panel-open") === "true";
 }
 
 function readPinnedPathThreadId() {
   if (typeof window === "undefined") return null;
-  const stored = window.localStorage.getItem("archimedes-research-path-pin");
+  const stored = displayPreferenceStorage.getItem("archimedes-research-path-pin");
   return stored && stored.trim() ? stored : null;
 }
 
@@ -1375,23 +1376,23 @@ function systemTheme(): AppTheme {
 
 function readReasoningEffort(): ReasoningEffort {
   if (typeof window === "undefined") return "medium";
-  const stored = window.localStorage.getItem("archimedes-reasoning-effort");
+  const stored = displayPreferenceStorage.getItem("archimedes-reasoning-effort");
   return stored === "low" || stored === "medium" || stored === "high" ? stored : "medium";
 }
 
 function readContextLength(): ContextLength {
   if (typeof window === "undefined") return "standard";
-  return window.localStorage.getItem("archimedes-context-length") === "extra-long" ? "extra-long" : "standard";
+  return displayPreferenceStorage.getItem("archimedes-context-length") === "extra-long" ? "extra-long" : "standard";
 }
 
 function App() {
   const confirm = useConfirm();
   const { t } = useUISettings();
-  const [appearance, setAppearance] = useState<AppearanceSettings>(readAppearance);
+  const [appearance, setAppearance] = useState<AppearanceSettings>(() => readAppearance(displayPreferenceStorage));
   const [systemAppearance, setSystemAppearance] = useState<AppTheme>(systemTheme);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
-  const [sessionTools, setSessionTools] = useState<SessionToolPreferences>(readSessionToolPreferences);
+  const [sessionTools, setSessionTools] = useState<SessionToolPreferences>(() => readSessionToolPreferences(displayPreferenceStorage));
   const [localIdentity, setLocalIdentity] = useState<LocalIdentity | null>(null);
   const [authState, setAuthState] = useState<AuthState | null>(null);
   const [availableAppUpdate, setAvailableAppUpdate] = useState<{ version: string; url?: string } | null>(null);
@@ -1482,7 +1483,7 @@ function App() {
   const [terminalSettingsOpen, setTerminalSettingsOpen] = useState(false);
   const [terminalSettingsMode, setTerminalSettingsMode] = useState<"settings" | "onboarding">("settings");
   const [workbenchWidth, setWorkbenchWidth] = useState(() => {
-    const saved = Number(localStorage.getItem("archimedes-workbench-width"));
+    const saved = Number(displayPreferenceStorage.getItem("archimedes-workbench-width"));
     return Number.isFinite(saved) && saved > 0 ? clampWorkbenchWidth(saved) : defaultWorkbenchWidth();
   });
   const workbenchFilesPaneWidth = useMemo(() => {
@@ -1542,7 +1543,20 @@ function App() {
   const [fileSelection, setFileSelection] = useState<{ file: WorkspaceFilePreview; selection: FileSelection } | null>(null);
   const [fileLoading, setFileLoading] = useState(false);
   const [fileError, setFileError] = useState("");
+  const [manuscriptReview, setManuscriptReview] = useState<ManuscriptReviewRequest | null>(null);
   const [paperOpenRequest, setPaperOpenRequest] = useState<PaperOpenRequest>(null);
+  const [manuscriptRun, setManuscriptRun] = useState<(ManuscriptEvidenceRunRequest & { workspace: string }) | null>(null);
+  useEffect(() => {
+    function useRun(event: Event) {
+      const request = (event as CustomEvent<ManuscriptEvidenceRunRequest>).detail;
+      if (request.projectId !== activeProjectId) return;
+      setManuscriptRun({ ...request, workspace });
+      setMainSection("writing");
+      setResearchPanelOpen(false);
+    }
+    window.addEventListener("archimedes:manuscript-run", useRun);
+    return () => window.removeEventListener("archimedes:manuscript-run", useRun);
+  }, [activeProjectId, workspace]);
   const [changeSets, setChangeSets] = useState<WorkspaceChangeSet[]>([]);
   const [papers, setPapers] = useState(initialPapers);
   const [modal, setModal] = useState<Modal>(null);
@@ -1635,6 +1649,9 @@ function App() {
   const fileWorkspaceVersionRef = useRef(0);
   if (executionWorkspaceRef.current !== executionWorkspace) fileWorkspaceVersionRef.current += 1;
   executionWorkspaceRef.current = executionWorkspace;
+  const manuscriptOwner = JSON.stringify([workspace, activeProjectId, activeWorkspaceId]);
+  const manuscriptOwnerRef = useRef(manuscriptOwner);
+  manuscriptOwnerRef.current = manuscriptOwner;
   const fileWorkspaceVersion = fileWorkspaceVersionRef.current;
   const fileEditorScope = getFileEditorScope(fileEditorScopes, executionWorkspace);
   const { drafts: fileDrafts, saving: fileSaving, conflicts: fileConflicts, errors: fileErrors } = fileEditorScope;
@@ -1718,11 +1735,11 @@ function App() {
   }, []);
 
   useEffect(() => {
-    writeAppearance(appearance);
+    writeAppearance(appearance, displayPreferenceStorage);
   }, [appearance]);
 
   useEffect(() => {
-    writeSessionToolPreferences(sessionTools);
+    writeSessionToolPreferences(sessionTools, displayPreferenceStorage);
   }, [sessionTools]);
 
   useEffect(() => {
@@ -1741,11 +1758,11 @@ function App() {
   }, []);
 
   useEffect(() => {
-    window.localStorage.setItem("archimedes-reasoning-effort", reasoningEffort);
+    displayPreferenceStorage.setItem("archimedes-reasoning-effort", reasoningEffort);
   }, [reasoningEffort]);
 
   useEffect(() => {
-    window.localStorage.setItem("archimedes-context-length", contextLength);
+    displayPreferenceStorage.setItem("archimedes-context-length", contextLength);
   }, [contextLength]);
 
   useEffect(() => {
@@ -1775,24 +1792,24 @@ function App() {
   }, []);
 
   useEffect(() => {
-    window.localStorage.setItem("archimedes-sidebar-width", String(sidebarWidth));
+    displayPreferenceStorage.setItem("archimedes-sidebar-width", String(sidebarWidth));
   }, [sidebarWidth]);
 
   useEffect(() => {
-    window.localStorage.setItem("archimedes-sidebar-hidden", String(sidebarHidden));
+    displayPreferenceStorage.setItem("archimedes-sidebar-hidden", String(sidebarHidden));
   }, [sidebarHidden]);
 
   useEffect(() => {
-    window.localStorage.setItem("archimedes-workbench-width", String(workbenchWidth));
+    displayPreferenceStorage.setItem("archimedes-workbench-width", String(workbenchWidth));
   }, [workbenchWidth]);
 
   useEffect(() => {
-    window.localStorage.setItem("archimedes-research-panel-open", String(researchPanelOpen));
+    displayPreferenceStorage.setItem("archimedes-research-panel-open", String(researchPanelOpen));
   }, [researchPanelOpen]);
 
   useEffect(() => {
-    if (pinnedPathThreadId) window.localStorage.setItem("archimedes-research-path-pin", pinnedPathThreadId);
-    else window.localStorage.removeItem("archimedes-research-path-pin");
+    if (pinnedPathThreadId) displayPreferenceStorage.setItem("archimedes-research-path-pin", pinnedPathThreadId);
+    else displayPreferenceStorage.removeItem("archimedes-research-path-pin");
   }, [pinnedPathThreadId]);
 
   useEffect(() => {
@@ -3183,6 +3200,25 @@ function App() {
     }
   }
 
+  async function openManuscriptReview(manifestPath: string) {
+    if (!activeProjectId || !activeWorkspaceId || !desktopBridge.prepareManuscriptReview) return;
+    const request = await desktopBridge.prepareManuscriptReview({ projectId: activeProjectId, workspaceId: activeWorkspaceId, workspace: executionWorkspace, threadId: activeThreadId || undefined, manifestPath });
+    if (manuscriptOwnerRef.current !== manuscriptOwner) return;
+    if (hiddenCoreModules.has("paper-review")) await setCoreModuleEnabled("paper-review", true);
+    if (manuscriptOwnerRef.current !== manuscriptOwner) return;
+    setManuscriptReview(request);
+    setMainSection("paper-review");
+  }
+
+  async function openManuscriptRevision(selection: ManuscriptReviewFinding) {
+    if (!desktopBridge.createManuscriptRevision) return;
+    const { thread, draft } = await desktopBridge.createManuscriptRevision(selection);
+    writeComposerDraft(thread.id, { text: draft, selectionStart: draft.length, selectionEnd: draft.length, newChatMode: "create" });
+    if (manuscriptOwnerRef.current !== manuscriptOwner) return;
+    setThreads(current => [thread, ...current.filter(item => item.id !== thread.id)]);
+    await openResearchThread(thread);
+  }
+
   function askAIAboutPaper(filePath: string) {
     const absolutePath = `${executionWorkspace.replace(/[\\/]$/, "")}/${filePath.replace(/^\/+/, "")}`;
     const attachment: ContextAttachment = { id: `file:${absolutePath}`, type: "file", name: filePath.split("/").at(-1) || filePath, path: absolutePath, detail: `LaTeX paper source · ${filePath}` };
@@ -3589,13 +3625,15 @@ function App() {
     daily: <LibraryView key={`${workspace}:${activeProjectId || ""}:${dailyStartMode}`} bridge={desktopBridge} mode="daily" active={mainSection === "daily"} initialDailyMode={dailyStartMode} workspace={workspace} projectId={activeProjectId} onLibraryImported={() => setLibraryRefreshVersion((version) => version + 1)} onInternalReviewThreadsDeleted={(threadIds) => setThreads((current) => current.filter((thread) => !threadIds.includes(thread.id)))} onReproduceOpened={(id) => { setReproduceId(id); setMainSection("reproduce"); }} onOpenProject={(id) => setActiveProjectId(id)} />,
     "benchmark-radar": <BenchmarkRadarView />,
     news: <NewsView bridge={desktopBridge} projectId={activeProjectId} active={mainSection === "news"} onSendToChat={sendNoteToChat} />,
-    "paper-review": <PaperReviewView bridge={desktopBridge} workspace={executionWorkspace} projectId={activeProjectId} active={mainSection === "paper-review"} />,
+    "paper-review": <PaperReviewView key={manuscriptOwner} bridge={desktopBridge} workspace={executionWorkspace} projectId={activeProjectId} threadId={activeThreadId} active={mainSection === "paper-review"}
+      manuscript={manuscriptReview && manuscriptReview.origin.workspace === executionWorkspace && manuscriptReview.origin.projectId === activeProjectId ? manuscriptReview : null}
+      onClearManuscript={() => setManuscriptReview(null)} onRevision={openManuscriptRevision} />,
     extensions: <ExtensionsView bridge={desktopBridge} workspace={executionWorkspace} tab={extensionsTab} onTabChange={setExtensionsTab} attachedIds={new Set(contextItems.map((item) => item.id))} onAttach={(item) => setContextItems((current) => current.some((candidate) => candidate.id === item.id) ? current : [...current, item].slice(0, 12))} />,
     reproduce: <ReproduceView bridge={desktopBridge} selectedId={reproduceId} onSelect={setReproduceId} />,
     "image-creation": <ImageCreationView active={mainSection === "image-creation"} onBrowseProceedings={() => { setDailyOpened(true); setDailyStartMode("conference"); setMainSection("daily"); }} />,
     "data-charts": <DataChartsView active={mainSection === "data-charts"} />,
     "literature-review": <LiteratureReviewView key={`${workspace}:${activeProjectId || ""}`} bridge={desktopBridge} workspace={executionWorkspace} projectId={activeProjectId || ""} onLibraryImported={() => setLibraryRefreshVersion((version) => version + 1)} />,
-    "data-analysis": <DataAnalysisView onAskAI={(text) => sendNoteToChat(text, "replace")} />,
+    "data-analysis": <DataAnalysisView key={JSON.stringify([workspace, activeProjectId])} owner={activeProjectId ? { workspace, projectId: activeProjectId } : undefined} bridge={desktopBridge} onAskAI={(text) => sendNoteToChat(text, "replace")} />,
     "paper-to-slides": <PaperToSlidesView bridge={desktopBridge} workspace={executionWorkspace} busy={agentBusy} onStart={async ({ pdfPath, backend, language, length, instructions, mineruToken, template }) => {
       const staged = await desktopBridge.stagePaperToSlidesPdf(executionWorkspace, pdfPath);
       startNewTask();
@@ -3603,7 +3641,7 @@ function App() {
       await submitPrompt(prompt, "free-chat", reasoningEffort, contextLength, [], "paper-to-slides", backend, true, mineruToken || undefined, template);
     }} />,
 
-    writing: <PaperWritingView bridge={desktopBridge} workspace={executionWorkspace} projectId={activeProjectId} openRequest={paperOpenRequest} onRefresh={refreshWorkspaceFiles} onAskAI={askAIAboutPaper} active={mainSection === "writing"} />,
+    writing: <PaperWritingView bridge={desktopBridge} workspace={executionWorkspace} projectId={activeProjectId} threadId={activeThreadId} openRequest={paperOpenRequest} evidenceRunId={manuscriptRun && manuscriptRun.workspace === workspace && manuscriptRun.projectId === activeProjectId ? manuscriptRun.runId : undefined} onRefresh={refreshWorkspaceFiles} onAskAI={askAIAboutPaper} onReviewManuscript={activeProjectId && activeWorkspaceId && desktopBridge.prepareManuscriptReview ? openManuscriptReview : undefined} active={mainSection === "writing"} />,
   };
   for (const entry of pluginEntries) {
     sidebarModuleContent[entry.id] = <PluginModuleView key={entry.id} entry={entry} />;
@@ -5532,7 +5570,7 @@ function clampFilesPaneWidth(width: number, compactWidth: number) {
 }
 
 function readFilesPaneWidth() {
-  const saved = Number(window.localStorage.getItem("archimedes-files-pane-width"));
+  const saved = Number(displayPreferenceStorage.getItem("archimedes-files-pane-width"));
   return Number.isFinite(saved) && saved >= FILES_PANE_MIN_WIDTH ? saved : FILES_PANE_DEFAULT_WIDTH;
 }
 
@@ -5686,7 +5724,7 @@ function FilesView({ workspace, tree, openFiles, selectedPath, directoryRequest,
   });
 
   useEffect(() => {
-    window.localStorage.setItem("archimedes-files-pane-width", String(filesPaneWidth));
+    displayPreferenceStorage.setItem("archimedes-files-pane-width", String(filesPaneWidth));
   }, [filesPaneWidth]);
 
   useEffect(() => {

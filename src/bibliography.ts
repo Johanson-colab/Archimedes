@@ -60,7 +60,7 @@ const arxivUrl = (value: string) => /^https?:\/\/(?:www\.)?arxiv\.org\/(?:abs|pd
 const arxivId = (value: string) => /^(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?\/\d{7})$/.test(arxiv(value));
 const title = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-function authorIdentity(authors: string[] = []) {
+export function authorIdentity(authors: string[] = []) {
   return authors.map(author => title(author).split(" ").sort().join(" ")).filter(Boolean).join("\n");
 }
 
@@ -120,7 +120,7 @@ function formatWarning(template: string, values?: Record<string, string | number
 
 // Small BibTeX interchange parser: balanced braced/quoted values and literals.
 // Macro expressions are reported instead of silently importing a wrong title.
-export function parseBibliography(input: string, t = formatWarning): { entries: BibliographyEntry[]; warnings: string[] } {
+export function parseBibliography(input: string, t = formatWarning, onCitationKey?: (key: string) => void): { entries: BibliographyEntry[]; warnings: string[] } {
   const omittedComments: Array<{ start: number; length: number }> = [];
   input = input.replace(/^\s*%.*$/gm, (comment, start: number) => {
     omittedComments.push({ start, length: comment.length });
@@ -197,6 +197,7 @@ export function parseBibliography(input: string, t = formatWarning): { entries: 
     if (!key) { warnings.push(t("Missing citation key at {offset}", { offset: sourceOffset(at) })); continue; }
     cursor += key[0].length;
     if (/[\s,{}\\#%"]/.test(key[0])) { warnings.push(t("Invalid citation key: {citekey}", { citekey: key[0] })); const next = input.indexOf("@", cursor); cursor = next < 0 ? input.length : next; continue; }
+    onCitationKey?.(key[0]);
     const record: Record<string, string> = {};
     let closed = false;
     try {

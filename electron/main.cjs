@@ -49,6 +49,7 @@ const workbenchSettings = require("./workbench-settings.cjs");
 const sidebarSettings = require("./sidebar-settings.cjs");
 const news = require("./news.cjs");
 const paperReview = require("./paper-review.cjs");
+const manuscriptHandoff = require("./manuscript-handoff.cjs");
 const workbenchNotes = require("./workbench-notes.cjs");
 const localIdentity = require("./local-identity.cjs");
 const { createClient } = require("@supabase/supabase-js");
@@ -132,10 +133,12 @@ const sidebarPlugins = require("./sidebar-plugins.cjs");
 const commandSessions = new Map();
 const interactiveTerminalSessions = new Map();
 const windowWorkspaces = new Map();
+const latexCompiles = new Map();
 const windowStartupWorkspaces = new Map();
 const windowApprovalClaims = new Map();
 const windowPreviewTokens = new Map();
 const previewTokenWorkspaces = new Map();
+const previewTokenRoots = new Map();
 const workspaceWatchers = new Map();
 const allowedContextPaths = new Set();
 const WORKSPACE_STATE_FILE = "last-workspace.json";
@@ -231,6 +234,19 @@ function createPreviewToken(senderId, workspace) {
     token = randomUUID();
     tokens.set(workspace, token);
     previewTokenWorkspaces.set(token, workspace);
+  }
+  return token;
+}
+
+function createRetainedPdfToken(senderId, retainedPath) {
+  const key = `paper-review-pdf:${path.basename(retainedPath)}`;
+  let tokens = windowPreviewTokens.get(senderId);
+  if (!tokens) { tokens = new Map(); windowPreviewTokens.set(senderId, tokens); }
+  let token = tokens.get(key);
+  if (!token) {
+    token = randomUUID();
+    tokens.set(key, token);
+    previewTokenRoots.set(token, path.dirname(retainedPath));
   }
   return token;
 }
@@ -377,11 +393,16 @@ function createWindow(workspace) {
   }
 
   browserWindow.on("closed", () => {
+    for (const job of latexCompiles.get(senderId)?.values() || []) job.abort();
+    latexCompiles.delete(senderId);
     releaseWindowApprovalClaim(senderId);
     closeWindowTerminals(senderId);
     stopWorkspaceWatcher(senderId);
     void presence?.leave(String(senderId));
-    for (const token of windowPreviewTokens.get(senderId)?.values() ?? []) previewTokenWorkspaces.delete(token);
+    for (const token of windowPreviewTokens.get(senderId)?.values() ?? []) {
+      previewTokenWorkspaces.delete(token);
+      previewTokenRoots.delete(token);
+    }
     windowPreviewTokens.delete(senderId);
     windowStartupWorkspaces.delete(senderId);
     windowWorkspaces.delete(senderId);
@@ -796,10 +817,10 @@ app.whenReady().then(async () => {
   protocol.handle("archimedes-file", (request) => {
     try {
       const url = new URL(request.url);
-      const workspace = previewTokenWorkspaces.get(url.hostname);
-      if (!workspace) return new Response("Preview token expired.", { status: 403 });
+      const root = previewTokenRoots.get(url.hostname) || previewTokenWorkspaces.get(url.hostname);
+      if (!root) return new Response("Preview token expired.", { status: 403 });
       const relative = decodeURIComponent(url.pathname.slice(1));
-      const target = workspaceFiles.workspacePath(workspace, relative);
+      const target = workspaceFiles.workspacePath(root, relative);
       if (!fs.statSync(target).isFile()) return new Response("File not found.", { status: 404 });
       return net.fetch(pathToFileURL(target).toString());
     } catch {
@@ -1097,23 +1118,70 @@ app.whenReady().then(async () => {
     const result = browserWindow ? await dialog.showOpenDialog(browserWindow, options) : await dialog.showOpenDialog(options);
     return result.canceled ? "" : result.filePaths[0] || "";
   });
+  function scopedReviewRun(event, id, role = "viewer", requireWorkspace = false) {
+    const run = paperReview.getRun(id);
+    if (run?.sourceKind === "manuscript") {
+      if (!windowWorkspaces.has(event.sender.id)) throw new Error("Open the manuscript workspace first.");
+      if (requireWorkspace) manuscriptHandoff.authorizeManuscriptRun(store, run.manuscript, role);
+      else manuscriptHandoff.authorizeManuscriptRecord(store, run.manuscript, role);
+    }
+    return run;
+  }
+
+  ipcMain.handle("paper-review-app:prepare-manuscript", (event, input = {}) => {
+    if (!windowWorkspaces.has(event.sender.id)) throw new Error("Open the manuscript workspace first.");
+    const origin = manuscriptHandoff.prepareManuscriptReview(store, input);
+    return { origin, destination: paperReview.reviewDestination() };
+  });
+  ipcMain.handle("paper-review-app:manuscript-revision", (event, input = {}) =>
+    manuscriptHandoff.prepareRevision(store, scopedReviewRun(event, String(input.runId || ""), "editor", true), input));
+  ipcMain.handle("paper-review-app:manuscript-page", (event, input = {}) => {
+    const run = scopedReviewRun(event, String(input.runId || ""), "viewer", false);
+    if (!run?.manuscript) throw new Error("The manuscript review is unavailable.");
+    const finding = manuscriptHandoff.reviewedFinding(run, input);
+    const { workspace } = run.manuscript;
+    const retained = paperReview.retainedPdfPath(run.manuscript.pdfSha256);
+    const target = manuscriptHandoff.reviewedPdfPath(run.manuscript, retained);
+    const token = retained && target === retained ? createRetainedPdfToken(event.sender.id, retained) : createPreviewToken(event.sender.id, workspace);
+    const pdfPath = retained && target === retained ? path.basename(retained) : run.manuscript.pdfPath;
+    return `archimedes-file://${token}/${pdfPath.split("/").map(encodeURIComponent).join("/")}#page=${finding.page}`;
+  });
   ipcMain.handle("paper-review-app:create", async (event, input = {}) => {
     const resolvedWorkspace = (input.source?.kind || "library") === "library"
       ? store.currentStore().workspace
       : resolveWorkspace(input.workspace || windowWorkspaces.get(event.sender.id));
     const sender = event.sender;
+    let manuscript;
+    if (input.source?.kind === "manuscript") {
+      if (!windowWorkspaces.has(sender.id)) throw new Error("Open the manuscript workspace first.");
+      const origin = manuscriptHandoff.prepareManuscriptReview(store, { ...input.source, projectId: input.projectId });
+      if (input.source.buildId !== origin.buildId) throw new Error("The manuscript build changed. Confirm the manuscript review again.");
+      const retained = paperReview.retainedPdfPath(origin.pdfSha256);
+      manuscript = { origin, bytes: manuscriptHandoff.verifiedReviewedPdf(origin, retained), destination: input.source.destination };
+    }
     return paperReview.createRun(input, {
+      manuscript,
       workspace: resolvedWorkspace,
       emit: (payload) => {
         if (!sender.isDestroyed()) sender.send("paper-review-app:progress", payload);
       },
     });
   });
-  ipcMain.handle("paper-review-app:get-run", (_event, input = {}) => paperReview.getRun(String(input?.runId || "")));
-  ipcMain.handle("paper-review-app:list-runs", (_event, input = {}) => paperReview.listRuns({ projectId: String(input?.projectId || ""), limit: Number(input?.limit) || 50 }));
-  ipcMain.handle("paper-review-app:cancel-run", (_event, input = {}) => paperReview.cancelRun(String(input?.runId || "")));
-  ipcMain.handle("paper-review-app:delete-run", (_event, input = {}) => paperReview.deleteRun(String(input?.runId || "")));
+  ipcMain.handle("paper-review-app:get-run", (event, input = {}) => scopedReviewRun(event, String(input?.runId || "")));
+  ipcMain.handle("paper-review-app:list-runs", (event, input = {}) => paperReview.listRuns({ projectId: String(input?.projectId || ""), limit: Number(input?.limit) || 50 })
+    .filter(run => run.sourceKind !== "manuscript" || (
+      windowWorkspaces.get(event.sender.id) === run.manuscript?.dataWorkspace && store.canAccessProject(run.projectId, "viewer")
+    )));
+  ipcMain.handle("paper-review-app:cancel-run", (event, input = {}) => {
+    scopedReviewRun(event, String(input?.runId || ""), "editor");
+    return paperReview.cancelRun(String(input?.runId || ""));
+  });
+  ipcMain.handle("paper-review-app:delete-run", (event, input = {}) => {
+    scopedReviewRun(event, String(input?.runId || ""), "editor");
+    return paperReview.deleteRun(String(input?.runId || ""));
+  });
   ipcMain.handle("paper-review-app:export-run", async (event, input = {}) => {
+    scopedReviewRun(event, String(input?.runId || ""));
     const exported = paperReview.exportRun(String(input?.runId || ""));
     const browserWindow = BrowserWindow.fromWebContents(event.sender);
     const options = {
@@ -1166,6 +1234,16 @@ app.whenReady().then(async () => {
 
   ipcMain.handle("workspace:write-file", (event, input = {}) => {
     const workspace = resolveWorkspace(input.workspace);
+    if (input.expectedContent !== undefined) {
+      let current;
+      try { current = workspaceFiles.readWorkspaceFile(workspace, input.path); }
+      catch (error) {
+        if (input.expectedContent !== "" || error.code !== "ENOENT") throw error;
+      }
+      if (current && current.content !== input.expectedContent) {
+        throw new Error("The source changed on disk. Your draft is still open.");
+      }
+    }
     const file = workspaceFiles.writeWorkspaceTextFile(workspace, input.path, input.content);
     if (!event.sender.isDestroyed()) event.sender.send("workspace:files-changed", { path: file.path });
     return file;
@@ -1212,7 +1290,7 @@ app.whenReady().then(async () => {
       ? await dialog.showOpenDialog(browserWindow, options)
       : await dialog.showOpenDialog(options);
     if (selection.canceled || !selection.filePaths[0]) return { canceled: true };
-    const imported = latexWorkspace.importLatexProject(workspace, selection.filePaths[0]);
+    const imported = await latexWorkspace.importLatexProject(workspace, selection.filePaths[0]);
     if (!event.sender.isDestroyed()) event.sender.send("workspace:files-changed", { path: imported.directory });
     return { canceled: false, ...imported };
   });
@@ -1224,6 +1302,16 @@ app.whenReady().then(async () => {
     fetchImpl: (...args) => net.fetch(...args),
   });
 
+  const manuscriptEvidence = require("./manuscript-evidence.cjs");
+  function manuscriptStore(event) {
+    if (!windowWorkspaces.get(event.sender.id)) throw new Error("Open a workspace before opening manuscript results.");
+    return store.currentStore();
+  }
+  ipcMain.handle("paper:evidence-options", (event, input = {}) => manuscriptEvidence.evidenceOptions(manuscriptStore(event), input));
+  ipcMain.handle("paper:evidence-save", (event, input = {}) => manuscriptEvidence.saveEvidence(manuscriptStore(event), input));
+  ipcMain.handle("paper:evidence-get", (event, input = {}) => manuscriptEvidence.getEvidence(manuscriptStore(event), input));
+  ipcMain.handle("paper:evidence-list", (event, input = {}) => manuscriptEvidence.listEvidence(manuscriptStore(event), input));
+
   ipcMain.handle("paper:build-snapshot", (_event, input = {}) => {
     const workspace = resolveWorkspace(input.workspace);
     return require("./manuscript-snapshot.cjs").readManuscriptSnapshot(workspace, input.manifestPath);
@@ -1231,13 +1319,47 @@ app.whenReady().then(async () => {
 
   ipcMain.handle("paper:compile", async (event, input = {}) => {
     const workspace = resolveWorkspace(input.workspace);
-    const result = await managedPaperCompiler(workspace, input.path, (stage, log) => {
-      if (!event.sender.isDestroyed()) event.sender.send("paper:compile-progress", { path: input.path, stage, log });
-    });
-    if (!result.ok || !result.pdf_path) return result;
-    const token = createPreviewToken(event.sender.id, workspace);
-    const encodedPath = result.pdf_path.split("/").map(encodeURIComponent).join("/");
-    return { ...result, preview_url: `archimedes-file://${token}/${encodedPath}?v=${Date.now()}` };
+    const requestId = typeof input.requestId === "string" ? input.requestId.slice(0, 200) : undefined;
+    const senderId = event.sender.id;
+    const jobs = latexCompiles.get(senderId) || new Map();
+    latexCompiles.set(senderId, jobs);
+    const key = requestId || Symbol();
+    const abort = new AbortController();
+    jobs.get(key)?.abort();
+    jobs.set(key, abort);
+    const onProgress = (stage, log) => {
+      if (!abort.signal.aborted && !event.sender.isDestroyed()) event.sender.send("paper:compile-progress", { workspace, requestId, path: input.path, stage, log });
+    };
+    try {
+      const result = input.engine === "local"
+        ? await latexWorkspace.compileLatexDocument(workspace, input.path, { localOnly: true, signal: abort.signal, onOutput: log => onProgress("Compiling paper", log) })
+        : await managedPaperCompiler(workspace, input.path, onProgress, abort.signal);
+      if (!result.ok || !result.pdf_path) {
+        if (result.cancelled || input.engine === "local") return result;
+        const localCompiler = latexWorkspace.findLocalLatexCompiler();
+        return localCompiler ? { ...result, local_compiler: path.basename(localCompiler) } : result;
+      }
+      const token = createPreviewToken(senderId, workspace);
+      const encodedPath = result.pdf_path.split("/").map(encodeURIComponent).join("/");
+      return { ...result, preview_url: `archimedes-file://${token}/${encodedPath}?v=${Date.now()}` };
+    } catch (error) {
+      if (abort.signal.aborted) return { ok: false, cancelled: true, timed_out: false, engine: "", source_path: input.path, pdf_path: "", duration_ms: 0, diagnostics: [], log: "LaTeX compilation cancelled." };
+      if (input.engine !== "local") {
+        const localCompiler = latexWorkspace.findLocalLatexCompiler();
+        if (localCompiler) return { ok: false, cancelled: false, timed_out: false, engine: "managed", source_path: input.path, pdf_path: "", duration_ms: 0,
+          diagnostics: [{ line: null, message: "The managed LaTeX compiler could not be prepared.", help: "Retry the download, or switch to the installed local compiler." }],
+          log: error instanceof Error ? error.message : String(error), local_compiler: path.basename(localCompiler) };
+      }
+      throw error;
+    } finally {
+      if (jobs.get(key) === abort) jobs.delete(key);
+      if (jobs.size === 0 && latexCompiles.get(senderId) === jobs) latexCompiles.delete(senderId);
+    }
+  });
+  ipcMain.handle("paper:cancel-compile", (event, requestId) => {
+    const job = typeof requestId === "string" ? latexCompiles.get(event.sender.id)?.get(requestId.slice(0, 200)) : undefined;
+    job?.abort();
+    return Boolean(job);
   });
 
   ipcMain.handle("research-thread:get", (_event, input = {}) => {
@@ -1918,6 +2040,17 @@ app.whenReady().then(async () => {
     }
   });
 
+  const analyses = require("./project-results.cjs");
+  function analysisWorkspace(event, input, role) {
+    const root = windowWorkspaces.get(event.sender.id);
+    if (!root || root !== input.workspace || !store.canAccessProject(input.projectId, role)) {
+      throw new Error("Reopen the original project to access this analysis.");
+    }
+    return root;
+  }
+  ipcMain.handle("analysis:list", (event, input) => analyses.listAnalyses(analysisWorkspace(event, input, "viewer"), input.projectId));
+  ipcMain.handle("analysis:load", (event, input) => analyses.loadAnalysis(analysisWorkspace(event, input, "viewer"), input.projectId, input.id));
+  ipcMain.handle("analysis:save", (event, input) => analyses.saveAnalysis(analysisWorkspace(event, input, "editor"), input.projectId, input));
   const literatureScope = (input) => ({ workspace: resolveWorkspace(input?.workspace), projectId: typeof input?.projectId === "string" ? input.projectId : "" });
   ipcMain.handle("literature-search:run", async (event, input = {}) => {
     const scope = literatureScope(input);
@@ -2886,6 +3019,8 @@ app.on("activate", () => {
 });
 
 app.on("will-quit", () => {
+  for (const jobs of latexCompiles.values()) for (const job of jobs.values()) job.abort();
+  latexCompiles.clear();
   harnessSetup.shutdown();
   closeAllNativeClients();
   closeAllTerminals();
