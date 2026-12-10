@@ -6,9 +6,53 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: desktop-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  fast-checks:
+    name: Fast Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      code_changed: ${{ steps.scope.outputs.code_changed }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: scope
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          CHANGED="$(git diff --name-only "${BASE_SHA}...HEAD" || true)"
+          if [ -z "$CHANGED" ] || printf '%s\n' "$CHANGED" | grep -qvE '(^docs/|\.md$)'; then
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+          cache: npm
+
+      - name: Install npm 11.20.0
+        run: npm install --global npm@11.20.0
+
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
+      - run: npm run check:theme
+      - run: npm run check:agent
+      - run: npm run test:core
+
   macos:
     name: macOS arm64
+    needs: fast-checks
+    if: needs.fast-checks.outputs.code_changed == 'true'
     runs-on: macos-15
     timeout-minutes: 25
     env:
@@ -22,15 +66,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26.13.0
+          cache: npm
 
       - name: Install npm 11.20.0
         run: npm install --global npm@11.20.0
 
       - run: npm ci
       - run: npm run prepare:desktop
-      - run: npm run lint
-      - run: npm run check:theme
-      - run: npm run check:agent
 
       - name: Restore the pinned Tectonic archive
         id: tex-cache
@@ -40,7 +82,7 @@ jobs:
           key: tectonic-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('shared/latex-engine.json') }}
 
       - name: Package the desktop app
-        run: npm run package:desktop
+        run: npx vite build && npx electron-builder --config electron-builder.config.cjs --dir --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
@@ -53,5 +95,3 @@ jobs:
         with:
           path: ${{ env.TEX_ARCHIVE }}
           key: ${{ steps.tex-cache.outputs.cache-primary-key }}
-
-      - run: npm run test:core
