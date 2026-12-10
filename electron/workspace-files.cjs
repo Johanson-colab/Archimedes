@@ -44,7 +44,12 @@ function fileKind(filePath) {
 
 function lineCount(content) {
   if (!content) return 0;
-  return content.split(/\r?\n/).length;
+  const lines = content.split(/\r?\n/);
+  // A trailing newline terminates the last line instead of starting an empty
+  // one. diffLines counts the same way, so created and deleted files must too
+  // or the Changes totals disagree with the modified files beside them.
+  if (lines.at(-1) === "") lines.pop();
+  return lines.length;
 }
 
 function lineStats(before, after) {

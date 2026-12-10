@@ -129,3 +129,29 @@ test("a workspace watcher error closes and removes only that watcher", (t) => {
   assert.equal(current.close.mock.callCount(), 1);
   assert.equal(workspaceWatchers.has(sender.id), false);
 });
+
+test("created and deleted files count the same lines a modification would", (t) => {
+  const root = fixture();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, "gone.txt"), "alpha\nbeta\n");
+
+  const before = snapshotWorkspace(root);
+  fs.unlinkSync(path.join(root, "gone.txt"));
+  fs.writeFileSync(path.join(root, "added.txt"), "alpha\nbeta\n");
+  const changes = compareWorkspaceSnapshots(before, snapshotWorkspace(root));
+  const byPath = new Map(changes.map((change) => [change.path, change]));
+  // Two real lines each way. A trailing newline must not add a phantom line.
+  assert.deepEqual([byPath.get("added.txt").status, byPath.get("added.txt").additions], ["created", 2]);
+  assert.deepEqual([byPath.get("gone.txt").status, byPath.get("gone.txt").deletions], ["deleted", 2]);
+
+  // The agent write preview shares the same counting rule.
+  assert.equal(fileChangeForContent(root, "preview.txt", "alpha\nbeta\n").additions, 2);
+  assert.equal(fileChangeForContent(root, "preview.txt", "alpha\nbeta").additions, 2);
+  assert.equal(fileChangeForContent(root, "preview.txt", "alpha\n\nbeta\n").additions, 3);
+  assert.equal(fileChangeForContent(root, "preview.txt", "").additions, 0);
+
+  // Modifications already went through diffLines and stay unchanged.
+  fs.writeFileSync(path.join(root, "edited.txt"), "alpha\n");
+  const edited = fileChangeForContent(root, "edited.txt", "alpha\nbeta\n");
+  assert.deepEqual([edited.status, edited.additions, edited.deletions], ["modified", 1, 0]);
+});
