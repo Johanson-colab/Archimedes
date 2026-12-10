@@ -128,3 +128,28 @@ test("prune drops stale unsaved items but keeps saved ones", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("query search treats % and _ as literal characters", () => {
+  const dir = tempDir();
+  newsStore.initialize(dir);
+  try {
+    newsStore.upsertItems([
+      item({ id: "hn:percent", title: "GPT-5 reaches 90% on MMLU" }),
+      item({ id: "hn:ninety", title: "A new 90B parameter model" }),
+      item({ id: "hn:version", title: "Rust 1.90 released" }),
+      item({ id: "hn:other", title: "Unrelated story" }),
+    ]);
+    const titles = (query) => newsStore.listItems({ query }).map((row) => row.id).sort();
+    // The wildcard must narrow the result, not widen it.
+    assert.deepEqual(titles("90%"), ["hn:percent"]);
+    assert.deepEqual(titles("90"), ["hn:ninety", "hn:percent", "hn:version"]);
+    // A lone wildcard matches the literal character, not every row.
+    assert.deepEqual(titles("_"), []);
+    assert.deepEqual(titles("%"), ["hn:percent"]);
+    // The escape character itself stays literal.
+    assert.deepEqual(titles("50\\%"), []);
+  } finally {
+    newsStore.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

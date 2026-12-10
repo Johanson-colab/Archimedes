@@ -140,8 +140,8 @@ function listItems(filters = {}) {
     params.push(new Date(Date.now() - sinceHours * 3600000).toISOString());
   }
   if (filters.query) {
-    const like = `%${String(filters.query).trim()}%`;
-    clauses.push("(title LIKE ? OR summary LIKE ?)");
+    const like = `%${String(filters.query).trim().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+    clauses.push("(title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\')");
     params.push(like, like);
   }
   if (filters.savedOnly) clauses.push("saved = 1");

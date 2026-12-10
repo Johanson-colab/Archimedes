@@ -285,3 +285,24 @@ test("permanently deletes an archived research chat and its turns", () => {
     fs.rmSync(workspace, { recursive: true, force: true });
   }
 });
+
+test("library paper search treats % and _ as literal characters", () => {
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-library-search-"));
+  try {
+    store.openWorkspace(workspace);
+    const library = store.createLibrary({ name: "Search shelf" });
+    store.addPaper(library.id, { canonical_key: "k1", title: "GPT-5 reaches 90% on MMLU", authors: ["A"], abstract: "benchmarks", venue: "X" });
+    store.addPaper(library.id, { canonical_key: "k2", title: "A new 90B parameter model", authors: ["B"], abstract: "models", venue: "Y" });
+    store.addPaper(library.id, { canonical_key: "k3", title: "Rust 1.90 released", authors: ["C"], abstract: "compiler", venue: "Z" });
+    store.addPaper(library.id, { canonical_key: "k4", title: "Unrelated story", authors: ["D"], abstract: "nothing", venue: "W" });
+    const titles = (query) => store.listPapers(library.id, query).map((paper) => paper.title).sort();
+    assert.deepEqual(titles("90%"), ["GPT-5 reaches 90% on MMLU"]);
+    assert.deepEqual(titles("90"), ["A new 90B parameter model", "GPT-5 reaches 90% on MMLU", "Rust 1.90 released"]);
+    assert.deepEqual(titles("_"), []);
+    assert.deepEqual(titles("%"), ["GPT-5 reaches 90% on MMLU"]);
+    assert.deepEqual(titles("50\\%"), []);
+  } finally {
+    store.openWorkspace(fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-library-search-close-")));
+    fs.rmSync(workspace, { recursive: true, force: true });
+  }
+});

@@ -1562,13 +1562,13 @@ function listPapers(libraryId, query = "") {
   const library = db.prepare("SELECT project_id FROM libraries WHERE id = ?").get(libraryId);
   if (!library) throw new Error("Library not found.");
   if (!canAccessProject(library.project_id, "viewer")) throw new Error("You do not have access to this library.");
-  const pattern = `%${query.trim()}%`;
+  const pattern = `%${query.trim().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
   return db.prepare(`
     SELECT papers.* FROM papers
     INNER JOIN library_papers ON library_papers.paper_id = papers.id
     LEFT JOIN paper_user_state ON paper_user_state.paper_id = papers.id AND paper_user_state.user_id = ?
     WHERE library_papers.library_id = ?
-      AND (? = '' OR papers.title LIKE ? OR papers.abstract LIKE ? OR papers.authors_json LIKE ? OR papers.venue LIKE ?)
+      AND (? = '' OR papers.title LIKE ? ESCAPE '\\' OR papers.abstract LIKE ? ESCAPE '\\' OR papers.authors_json LIKE ? ESCAPE '\\' OR papers.venue LIKE ? ESCAPE '\\')
     ORDER BY COALESCE(paper_user_state.starred, papers.starred) DESC, papers.year DESC, library_papers.added_at DESC
   `).all(localIdentity.userId, libraryId, query.trim(), pattern, pattern, pattern, pattern).map(hydratePaper);
 }
