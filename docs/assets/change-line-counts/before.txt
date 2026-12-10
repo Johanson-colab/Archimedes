@@ -1,0 +1,7 @@
+$ node evidence-lines.cjs   # origin/main
+--- Changes panel rows (compareWorkspaceSnapshots) ---
+  deleted   deleted.txt    +0 -3
+--- Agent write preview (fileChangeForContent) ---
+  created   brand-new.txt  +3 -0
+
+actual lines in created.txt: 2
