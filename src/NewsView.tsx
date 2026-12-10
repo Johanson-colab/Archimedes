@@ -390,9 +390,10 @@ export default function NewsView({ bridge, projectId, active, onSendToChat }: {
   }
 
   async function markAllRead() {
-    const source = sourceFilter === "all" ? "" : sourceFilter;
     try {
-      if (bridge.markAllNewsRead) await bridge.markAllNewsRead(source);
+      // Scope to the same filters the feed is showing, so stories the user
+      // cannot see stay unread.
+      if (bridge.markAllNewsRead) await bridge.markAllNewsRead({ source: sourceFilter, query, savedOnly, sinceHours });
       setFeed((current) => current ? { ...current, items: current.items.map((entry) => ({ ...entry, read: true })) } : current);
       setNotice(t("Marked all stories as read."));
       await load();

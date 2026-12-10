@@ -1,0 +1,13 @@
+$ node evidence-markall.cjs   # branch head
+Search news for "GPT", range Past 24 hours, All sources
+  stories on screen:  2  (GPT-5 reaches 90% on MMLU | GPT-5 pricing announced)
+  unread on screen:   2  -> "Mark all read" button is shown
+
+After clicking "Mark all read":
+  stories in the cache:        5
+  still unread:                3
+  marked read but never shown: 0
+
+User clears the search and widens to Past 7 days:
+  stories on screen:  5
+  still unread:       3
