@@ -251,6 +251,25 @@ test("parseX resolves author and media from includes", () => {
   assert.equal(items[0].media[0].alt, "Probe accuracy by layer");
 });
 
+test("fetchGitHub sends the saved token and stays anonymous without one", async () => {
+  const seen = [];
+  const fetchImpl = async (_url, options) => {
+    seen.push(options.headers);
+    return Response.json({ items: [{ full_name: "lab/repo", html_url: "https://github.com/lab/repo" }] });
+  };
+  const { fetchGitHub } = require("./news-sources.cjs");
+
+  await fetchGitHub({ fetchImpl, token: "  ghp_saved_token  " });
+  assert.equal(seen[0].Authorization, "Bearer ghp_saved_token");
+  assert.equal(seen[0].Accept, "application/vnd.github+json");
+
+  await fetchGitHub({ fetchImpl });
+  assert.equal(seen[1].Authorization, undefined);
+
+  await fetchGitHub({ fetchImpl, token: "   " });
+  assert.equal(seen[2].Authorization, undefined);
+});
+
 test("parsers tolerate empty and malformed payloads", () => {
   assert.deepEqual(parseHackerNews(null), []);
   assert.deepEqual(parseGitHub({}), []);
