@@ -194,6 +194,16 @@ function firstMatch(block, pattern) {
   return match ? match[1] : "";
 }
 
+/**
+ * RSS `<link>` is plain text, but generators such as Solidot wrap it in CDATA.
+ * A `[^<]+` pattern cannot see through the wrapper, so `parseRssFeed` found no
+ * link and dropped the item, silently emptying the whole feed.
+ */
+function rssItemLink(block) {
+  const match = /<link>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([^<]+?))\s*<\/link>/i.exec(block);
+  return match ? (match[1] ?? match[2]) : "";
+}
+
 function attribute(tag, name) {
   const match = tag.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(["'])([\\s\\S]*?)\\1`, "i"));
   return match ? match[2] : "";
@@ -263,7 +273,7 @@ function parseRssFeed(xml, { feedLabel = "" } = {}) {
       const title = stripHtml(firstMatch(block, /<title[^>]*>([\s\S]*?)<\/title>/i));
       const link = isAtom
         ? atomEntryLink(block)
-        : firstMatch(block, /<link>\s*([^<]+?)\s*<\/link>/i);
+        : rssItemLink(block);
       if (!title || !link) return null;
       const encoded = firstMatch(block, /<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/i);
       const atomSummary = isAtom ? block.match(/<summary([^>]*)>([\s\S]*?)<\/summary>/i) : null;

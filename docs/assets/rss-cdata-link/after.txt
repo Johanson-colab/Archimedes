@@ -1,0 +1,5 @@
+$ node evidence-rss.cjs   # branch head
+https://www.solidot.org/index.rss
+  <item> blocks in the feed:  20
+  stories Archimedes ingests: 20
+  first story: 上海公司称其超导托卡马克装置等离子体稳态运行三小时 -> https://www.solidot.org/story?sid=86130
