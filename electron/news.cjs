@@ -391,8 +391,12 @@ function list(filters = {}) {
   const current = settingsOrDefaults();
   const sinceHours = Number(filters.sinceHours) || current.sinceHours;
   const listedSources = sourceList(current);
+  const items = newsStore.listItems({ ...filters, sinceHours });
   return {
-    items: newsStore.listItems({ ...filters, sinceHours }),
+    // Stored cluster ids survive a refresh, and computeClusters only runs while
+    // the setting is on, so the feed would keep showing cross-source badges
+    // after the user turns clustering off.
+    items: current.clustering ? items : items.map((item) => ({ ...item, clusterId: "" })),
     sources: listedSources,
     updatedAt: latestSuccess(listedSources),
     settings: publicSettings(),

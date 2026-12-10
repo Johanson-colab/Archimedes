@@ -87,3 +87,32 @@ test("public settings never return secrets and report configuration state", () =
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("turning clustering off stops the feed from reporting stored cluster ids", () => {
+  const dir = tempDir();
+  news.initialize(dir);
+  try {
+    newsStore.upsertItems([
+      item({ id: "hn:1", title: "Postman silently installs AI plugins" }),
+      item({ id: "lb:1", source: "lobsters", sourceLabel: "Lobste.rs", title: "Postman silently installs AI plugins, researcher says" }),
+    ]);
+    news._computeClusters();
+
+    const grouped = news.list({ sinceHours: 24 });
+    assert.equal(grouped.settings.clustering, true);
+    assert.equal(grouped.items[0].clusterId, grouped.items[1].clusterId);
+    assert.notEqual(grouped.items[0].clusterId, "");
+
+    news.setSettings({ clustering: false });
+    const ungrouped = news.list({ sinceHours: 24 });
+    assert.equal(ungrouped.settings.clustering, false);
+    assert.deepEqual(ungrouped.items.map((entry) => entry.clusterId), ["", ""]);
+
+    // The stored assignment is kept, so turning the setting back on restores it.
+    news.setSettings({ clustering: true });
+    assert.equal(news.list({ sinceHours: 24 }).items[0].clusterId, grouped.items[0].clusterId);
+  } finally {
+    newsStore.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
