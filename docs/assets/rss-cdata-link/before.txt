@@ -1,0 +1,4 @@
+$ node evidence-rss.cjs   # origin/main
+https://www.solidot.org/index.rss
+  <item> blocks in the feed:  20
+  stories Archimedes ingests: 0

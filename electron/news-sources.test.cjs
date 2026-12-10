@@ -260,3 +260,36 @@ test("parsers tolerate empty and malformed payloads", () => {
   assert.deepEqual(parseReddit({}), []);
   assert.deepEqual(parseX({}), []);
 });
+
+test("parseRssFeed keeps items whose link is wrapped in CDATA", () => {
+  const xml = `<rss version="2.0"><channel><title>Solidot</title>
+    <item>
+      <title><![CDATA[上海公司称其超导托卡马克装置等离子体稳态运行三小时]]></title>
+      <link><![CDATA[https://www.solidot.org/story?sid=86130]]></link>
+      <description><![CDATA[能量奇点发表新闻稿。]]></description>
+      <pubDate>Thu, 10 Dec 2026 14:29:36 +0800</pubDate>
+    </item>
+    <item>
+      <title>Plain link still parses</title>
+      <link>https://example.com/plain</link>
+      <description>Plain description.</description>
+    </item>
+    <item>
+      <title>Entity-encoded link still decodes</title>
+      <link>https://example.com/a?utm_source=rss&amp;utm_medium=article</link>
+      <description>Plain description.</description>
+    </item>
+    <item>
+      <title>No link is still dropped</title>
+      <description>Nothing to open.</description>
+    </item>
+  </channel></rss>`;
+  const items = parseRssFeed(xml, { feedLabel: "Solidot" });
+  assert.deepEqual(items.map((item) => item.url), [
+    "https://www.solidot.org/story?sid=86130",
+    "https://example.com/plain",
+    "https://example.com/a",
+  ]);
+  assert.equal(items[0].title, "上海公司称其超导托卡马克装置等离子体稳态运行三小时");
+  assert.equal(items[0].summary, "能量奇点发表新闻稿。");
+});
