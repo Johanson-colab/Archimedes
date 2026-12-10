@@ -1,0 +1,4 @@
+$ node evidence.cjs   # origin/main
+URL:     https://api.anthropic.com/v1/chat/completions
+headers: {"Content-Type":"application/json","Authorization":"Bearer k"}
+body:    {"model":"claude-sonnet-4-6","messages":[{"role":"system","content":"s"},{"role":"user","content":"u"}],"stream":false}
