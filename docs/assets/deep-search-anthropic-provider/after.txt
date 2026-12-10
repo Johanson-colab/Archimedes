@@ -1,0 +1,4 @@
+$ node evidence.cjs   # branch head
+URL:     https://api.anthropic.com/v1/messages
+headers: {"Content-Type":"application/json","x-api-key":"k","anthropic-version":"2023-06-01"}
+body:    {"model":"claude-sonnet-4-6","max_tokens":4096,"stream":false,"system":"s","messages":[{"role":"user","content":"u"}]}
