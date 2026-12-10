@@ -296,10 +296,14 @@ async function refreshFeeds({ force, fetchImpl, cluster = true }) {
   if (refreshPromise) return refreshPromise;
   const current = settingsOrDefaults();
   const jobs = [];
-  if (current.sources.hn) jobs.push(() => runSource("hn", () => sources.fetchHackerNews({ fetchImpl })));
-  if (current.sources.github) jobs.push(() => runSource("github", () => sources.fetchGitHub({ fetchImpl, token: current.github.token })));
-  if (current.sources.arxiv) jobs.push(() => runSource("arxiv", () => sources.fetchArxiv({ fetchImpl })));
-  if (current.sources.lobsters) jobs.push(() => runSource("lobsters", () => sources.fetchLobsters({ fetchImpl })));
+  // The adapters take camelCase validators; the store row keeps snake_case
+  // columns. Without this mapping every non-RSS source re-downloaded its full
+  // payload on each cadence tick and never reached the 304 path below.
+  const conditionalState = (state) => ({ etag: state.etag, lastModified: state.last_modified });
+  if (current.sources.hn) jobs.push(() => runSource("hn", (state) => sources.fetchHackerNews({ fetchImpl, state: conditionalState(state) })));
+  if (current.sources.github) jobs.push(() => runSource("github", (state) => sources.fetchGitHub({ fetchImpl, token: current.github.token, state: conditionalState(state) })));
+  if (current.sources.arxiv) jobs.push(() => runSource("arxiv", (state) => sources.fetchArxiv({ fetchImpl, state: conditionalState(state) })));
+  if (current.sources.lobsters) jobs.push(() => runSource("lobsters", (state) => sources.fetchLobsters({ fetchImpl, state: conditionalState(state) })));
   if (current.sources.reddit) {
     jobs.push(() => runSource("reddit", () => sources.fetchReddit({
       fetchImpl,
@@ -313,14 +317,14 @@ async function refreshFeeds({ force, fetchImpl, cluster = true }) {
     })));
   }
   if (current.sources.x) {
-    jobs.push(() => runSource("x", () => sources.fetchX({ fetchImpl, bearerToken: current.x.bearerToken, query: current.x.query })));
+    jobs.push(() => runSource("x", (state) => sources.fetchX({ fetchImpl, bearerToken: current.x.bearerToken, query: current.x.query, state: conditionalState(state) })));
   }
   if (current.sources.rss) {
     for (const feed of current.rssFeeds) {
       jobs.push(() => runSource(rssSourceId(feed), (state) => sources.fetchRss({
         fetchImpl,
         feed,
-        state: { etag: state.etag, lastModified: state.last_modified },
+        state: conditionalState(state),
       })));
     }
   }

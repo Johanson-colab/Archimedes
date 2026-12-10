@@ -122,6 +122,38 @@ test("RSS 304 responses retain validators when response headers are omitted", as
   assert.equal(news.list().items[0].title, "Cached story");
 });
 
+test("built-in sources send their stored validators and reuse a 304 response", async (t) => {
+  profile(t);
+  const seen = new Map();
+  let calls = 0;
+  const fetchImpl = async (url, { headers }) => {
+    seen.set(url, [headers["If-None-Match"], headers["If-Modified-Since"]]);
+    calls += 1;
+    if (calls > 4) return new Response(null, { status: 304 });
+    if (url.startsWith("https://hn.algolia.com")) return Response.json({ hits: [{ objectID: "1", title: "HN story", url: "https://example.org/hn" }] }, { headers: { etag: '"hn-v1"', "last-modified": "Wed, 25 Nov 2026 10:00:00 GMT" } });
+    if (url.startsWith("https://api.github.com")) return Response.json({ items: [{ full_name: "lab/repo", html_url: "https://github.com/lab/repo" }] }, { headers: { etag: '"gh-v1"' } });
+    if (url.startsWith("https://export.arxiv.org")) return new Response('<feed><entry><id>http://arxiv.org/abs/2611.00001</id><title>arXiv story</title></entry></feed>', { headers: { etag: '"arxiv-v1"' } });
+    if (url.startsWith("https://lobste.rs")) return Response.json([{ title: "Lobsters story", url: "https://lobste.rs/s/1" }], { headers: { etag: '"lobsters-v1"' } });
+    throw new Error(`Unexpected request: ${url}`);
+  };
+  news.setSettings({ sources: { ...disabledSources, hn: true, github: true, arxiv: true, lobsters: true } });
+  const first = await news.refresh({ force: true, fetchImpl });
+  assert.deepEqual(first.results.map(({ status }) => status), ["ok", "ok", "ok", "ok"]);
+  assert.deepEqual([...seen.values()], [[undefined, undefined], [undefined, undefined], [undefined, undefined], [undefined, undefined]]);
+
+  const second = await news.refresh({ force: true, fetchImpl });
+  assert.deepEqual(second.results.map(({ status }) => status), ["ok", "ok", "ok", "ok"]);
+  assert.equal(second.results.reduce((total, { updated }) => total + updated, 0), 0);
+  // Every adapter now replays the validator it stored on the previous tick.
+  assert.deepEqual([...seen.values()], [
+    ['"hn-v1"', "Wed, 25 Nov 2026 10:00:00 GMT"],
+    ['"gh-v1"', undefined],
+    ['"arxiv-v1"', undefined],
+    ['"lobsters-v1"', undefined],
+  ]);
+  assert.equal(news.list().items.length, 4);
+});
+
 test("changing an RSS label invalidates its validators and refreshes cached provenance", async (t) => {
   profile(t);
   const feed = { id: "lab-label", label: "Old label", url: "https://lab.example/label-rss" };
