@@ -87,3 +87,48 @@ test("public settings never return secrets and report configuration state", () =
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("clustering separates unrelated non-Latin stories that share a product name", () => {
+  const unrelated = [
+    ["Transformer 架构优化", "Transformer 视觉模型"],
+    ["GPT-5 推理加速", "GPT-5 训练成本"],
+    ["Rust 1.90 发布", "Rust 安全审计"],
+    ["Linux 内核更新", "Linux 桌面环境"],
+  ];
+  for (const [left, right] of unrelated) {
+    assert.ok(news._jaccard(news._titleTokens(left), news._titleTokens(right)) < 0.6, `${left} vs ${right}`);
+  }
+
+  // A reworded headline about the same story still clusters.
+  const same = [
+    ["大模型推理加速新方法", "大模型推理加速的新方法"],
+    ["DeepSeek 发布新一代推理模型", "DeepSeek 正式发布新一代推理模型"],
+  ];
+  for (const [left, right] of same) {
+    assert.ok(news._jaccard(news._titleTokens(left), news._titleTokens(right)) >= 0.6, `${left} vs ${right}`);
+  }
+
+  // Latin tokenisation is unchanged.
+  assert.deepEqual([...news._titleTokens("Postman silently installs AI plugins")], ["postman", "silently", "installs", "plugins"]);
+  assert.equal(news._jaccard(news._titleTokens("DeepSeek releases new reasoning model"), news._titleTokens("DeepSeek released a new reasoning model")), 0.6);
+});
+
+test("computeClusters does not merge two unrelated non-Latin stories", () => {
+  const dir = tempDir();
+  news.initialize(dir);
+  try {
+    newsStore.upsertItems([
+      item({ id: "hn:1", title: "Transformer 架构优化" }),
+      item({ id: "lb:1", source: "lobsters", sourceLabel: "Lobste.rs", title: "Transformer 视觉模型" }),
+      item({ id: "hn:2", title: "大模型推理加速新方法" }),
+      item({ id: "lb:2", source: "lobsters", sourceLabel: "Lobste.rs", title: "大模型推理加速的新方法" }),
+    ]);
+    news._computeClusters();
+    const byId = new Map(newsStore.listItems({ sinceHours: 24 }).map((row) => [row.id, row]));
+    assert.notEqual(byId.get("hn:1").clusterId, byId.get("lb:1").clusterId);
+    assert.equal(byId.get("hn:2").clusterId, byId.get("lb:2").clusterId);
+  } finally {
+    newsStore.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

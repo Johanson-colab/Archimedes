@@ -182,13 +182,23 @@ function muted(item, muteList) {
 
 function titleTokens(title) {
   const stopwords = new Set(["the", "and", "for", "with", "from", "this", "that", "into", "your", "you", "are", "was", "were", "has", "have", "how", "why", "what", "when", "who", "will", "can", "not", "but", "its", "our", "their", "they", "them", "about", "after", "before", "more", "most", "than", "then", "there", "here", "just", "now", "new", "via", "per", "out", "off", "all", "any", "one", "two"]);
-  return new Set(
-    String(title || "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, " ")
-      .split(" ")
-      .filter((token) => token.length > 2 && !stopwords.has(token)),
-  );
+  const words = String(title || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .split(" ")
+    .filter((token) => token.length > 2 && !stopwords.has(token));
+  const tokens = new Set(words);
+  // Scripts without word boundaries would otherwise leave only the shared
+  // product name as a token, so two unrelated stories scored a perfect
+  // Jaccard and merged into one cluster. Character bigrams keep them apart
+  // while still matching a reworded headline.
+  for (const word of words) {
+    for (const run of word.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu) || []) {
+      if (run.length === 1) tokens.add(run);
+      for (let index = 0; index + 1 < run.length; index += 1) tokens.add(run.slice(index, index + 2));
+    }
+  }
+  return tokens;
 }
 
 function jaccard(left, right) {
