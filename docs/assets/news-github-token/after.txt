@@ -1,0 +1,3 @@
+$ node evidence.cjs   # branch head
+with saved token -> Authorization: Bearer ghp_saved_token
+without token    -> Authorization: (absent)

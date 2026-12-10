@@ -433,7 +433,11 @@ async function fetchGitHub({ fetchImpl = fetch, state = {}, days = 7, minStars =
   const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
   const query = `created:>${since} stars:>${minStars}`;
   const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&sort=stars&order=desc&per_page=25`;
-  const result = await fetchJson(fetchImpl, url, { headers: { Accept: "application/vnd.github+json" } }, state);
+  // Search is rate limited to 10 requests per minute unauthenticated, so the
+  // saved token has to reach the request for the setting to mean anything.
+  const headers = { Accept: "application/vnd.github+json" };
+  if (String(token || "").trim()) headers.Authorization = `Bearer ${String(token).trim()}`;
+  const result = await fetchJson(fetchImpl, url, { headers }, state);
   return result.notModified ? result : { ...result, items: parseGitHub(result.json) };
 }
 
