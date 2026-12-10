@@ -378,6 +378,10 @@ function latestSuccess(entries) {
   return entries.reduce((latest, entry) => (entry.lastSuccessAt > latest ? entry.lastSuccessAt : latest), "");
 }
 
+function resolveSinceHours(filters, current) {
+  return Number(filters.sinceHours) || current.sinceHours;
+}
+
 function sourceList(current) {
   const counts = new Map(newsStore.sourceSummary(current.sinceHours).map((entry) => [entry.source, entry]));
   return SOURCE_IDS.filter((id) => current.sources[id]).map((id) => {
@@ -399,9 +403,8 @@ function sourceList(current) {
 
 function list(filters = {}) {
   const current = settingsOrDefaults();
-  const sinceHours = Number(filters.sinceHours) || current.sinceHours;
   const listedSources = sourceList(current);
-  const items = newsStore.listItems({ ...filters, sinceHours });
+  const items = newsStore.listItems({ ...filters, sinceHours: resolveSinceHours(filters, current) });
   return {
     // Stored cluster ids survive a refresh, and computeClusters only runs while
     // the setting is on, so the feed would keep showing cross-source badges
@@ -423,8 +426,15 @@ function setSaved(id, saved) {
   return { ok: true };
 }
 
-function markAllRead(source) {
-  newsStore.markAllRead(source);
+/**
+ * "Mark all read" acts on what the feed currently shows, so it takes the same
+ * filters list() does. A bare source string is still accepted for callers that
+ * only scope by source.
+ */
+function markAllRead(filters = {}) {
+  const current = settingsOrDefaults();
+  const scoped = typeof filters === "string" ? { source: filters } : filters || {};
+  newsStore.markAllRead({ ...scoped, sinceHours: resolveSinceHours(scoped, current) });
   return { ok: true };
 }
 
