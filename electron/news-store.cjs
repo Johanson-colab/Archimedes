@@ -127,7 +127,8 @@ function upsertItems(items) {
   return written;
 }
 
-function listItems(filters = {}) {
+/** The feed and "Mark all read" must agree on what the current view contains. */
+function filterClauses(filters = {}) {
   const clauses = [];
   const params = [];
   const sinceHours = Number(filters.sinceHours) || 0;
@@ -145,7 +146,11 @@ function listItems(filters = {}) {
     params.push(like, like);
   }
   if (filters.savedOnly) clauses.push("saved = 1");
-  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  return { params, where: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "" };
+}
+
+function listItems(filters = {}) {
+  const { params, where } = filterClauses(filters);
   const order = filters.sort === "hot"
     ? "ORDER BY score DESC, COALESCE(NULLIF(published_at, ''), fetched_at) DESC"
     : "ORDER BY COALESCE(NULLIF(published_at, ''), fetched_at) DESC";
@@ -182,9 +187,9 @@ function setSaved(id, saved) {
   db().prepare("UPDATE news_items SET saved = ? WHERE id = ?").run(saved ? 1 : 0, String(id));
 }
 
-function markAllRead(source = "") {
-  if (source && source !== "all") db().prepare("UPDATE news_items SET read = 1 WHERE source = ?").run(String(source));
-  else db().exec("UPDATE news_items SET read = 1");
+function markAllRead(filters = {}) {
+  const { params, where } = filterClauses(filters);
+  return db().prepare(`UPDATE news_items SET read = 1 ${where}`).run(...params).changes;
 }
 
 function updateClusters(assignments) {
