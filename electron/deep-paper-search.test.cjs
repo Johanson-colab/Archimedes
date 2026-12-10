@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { collapseWarnings, deepSearchPapers, deduplicatePapers, normalizeDeepSearchInput, sanitizeSearchPlan } = require("./deep-paper-search.cjs");
+const { collapseWarnings, deepSearchPapers, deduplicatePapers, normalizeDeepSearchInput, requestModelJson, sanitizeSearchPlan } = require("./deep-paper-search.cjs");
 
 test("normalizes deep-search input and bounds generated plans", () => {
   assert.deepEqual(normalizeDeepSearchInput({ prompt: "  Find nonlinear multi-agent control papers  ", topic: "Robotics/VLA", limit: 999 }), {
@@ -58,4 +58,44 @@ test("collapses repeated provider warnings into one counted line", () => {
     ]),
     "Semantic Scholar is rate-limiting anonymous requests; retry in a moment. (\u00d72) OpenAlex is rate-limiting anonymous requests; retry in a moment.",
   );
+});
+
+test("requestModelJson uses the Anthropic endpoint and auth scheme for an Anthropic provider", async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+    return {
+      ok: true,
+      json: async () => ({ content: [{ type: "text", text: '{"queries":["formation control"]}' }] }),
+    };
+  };
+  const config = { provider: "anthropic", baseUrl: "https://api.anthropic.com/v1", model: "claude-sonnet-4-6", apiKey: "anthropic-key" };
+  const plan = await requestModelJson(config, [
+    { role: "system", content: "Return JSON only." },
+    { role: "user", content: "Find papers." },
+  ], { fetchImpl });
+
+  assert.deepEqual(plan, { queries: ["formation control"] });
+  assert.equal(calls[0].url, "https://api.anthropic.com/v1/messages");
+  assert.equal(calls[0].headers["x-api-key"], "anthropic-key");
+  assert.equal(calls[0].headers["anthropic-version"], "2023-06-01");
+  assert.equal(calls[0].headers.Authorization, undefined);
+  // Anthropic rejects a system role inside messages; it is a top-level field.
+  assert.equal(calls[0].body.system, "Return JSON only.");
+  assert.deepEqual(calls[0].body.messages, [{ role: "user", content: "Find papers." }]);
+});
+
+test("requestModelJson keeps the OpenAI-compatible path for other providers", async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+    return { ok: true, json: async () => ({ choices: [{ message: { content: '{"queries":["x"]}' } }] }) };
+  };
+  const config = { provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-4.1-mini", apiKey: "openai-key" };
+  await requestModelJson(config, [{ role: "system", content: "s" }, { role: "user", content: "u" }], { fetchImpl });
+
+  assert.equal(calls[0].url, "https://api.openai.com/v1/chat/completions");
+  assert.equal(calls[0].headers.Authorization, "Bearer openai-key");
+  assert.equal(calls[0].headers["x-api-key"], undefined);
+  assert.deepEqual(calls[0].body.messages, [{ role: "system", content: "s" }, { role: "user", content: "u" }]);
 });

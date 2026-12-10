@@ -79,15 +79,33 @@ async function requestModelJson(config, messages, { timeoutMs = 45_000, fetchImp
   if (!config?.apiKey || !config?.model || !config?.baseUrl) throw new Error("Configure a model before using deep paper search.");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  // Anthropic uses /messages with x-api-key and a top-level system prompt; the
+  // OpenAI-compatible path every other caller takes would 404 on that endpoint.
+  const anthropic = config.provider === "anthropic";
+  const baseUrl = String(config.baseUrl).replace(/\/+$/, "");
   try {
-    const response = await fetchImpl(`${config.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+    const response = await fetchImpl(anthropic ? `${baseUrl}/messages` : `${baseUrl}/chat/completions`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
-      body: JSON.stringify({ model: config.model, messages, stream: false }),
+      headers: anthropic
+        ? { "Content-Type": "application/json", "x-api-key": config.apiKey, "anthropic-version": "2023-06-01" }
+        : { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
+      body: JSON.stringify(anthropic
+        ? {
+          model: config.model,
+          max_tokens: 4096,
+          stream: false,
+          system: messages.filter((message) => message.role === "system").map((message) => String(message.content || "")).join("\n\n") || undefined,
+          messages: messages.filter((message) => message.role !== "system").map((message) => ({ role: message.role, content: String(message.content || "") })),
+        }
+        : { model: config.model, messages, stream: false }),
       signal: controller.signal,
     });
     if (!response.ok) throw new Error(`Model request failed (${response.status}): ${(await response.text()).slice(0, 300)}`);
     const body = await response.json();
+    if (anthropic) {
+      const blocks = Array.isArray(body?.content) ? body.content : [];
+      return parseJsonObject(blocks.filter((block) => block?.type === "text").map((block) => String(block.text || "")).join(""));
+    }
     const content = body?.choices?.[0]?.message?.content;
     return parseJsonObject(Array.isArray(content) ? content.map((item) => item?.text || "").join("") : content);
   } catch (error) {
