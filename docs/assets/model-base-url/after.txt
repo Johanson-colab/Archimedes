@@ -1,0 +1,4 @@
+$ node evidence.cjs   # branch head
+resolved baseUrl:             https://api.openai.com/v1
+agent.cjs request URL:        https://api.openai.com/v1/chat/completions
+Test connection request URL:  https://api.openai.com/v1/chat/completions
