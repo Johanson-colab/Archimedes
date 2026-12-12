@@ -1,3 +1,4 @@
+const fixtureSafeStorage = require("./test-support/safe-storage.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -436,7 +437,7 @@ test("maybeAutoBuild records a failure event when both API attempts fail", async
 
 test("retry extracts only a failed completed turn and records success without duplicating nodes", async () => {
   await withWorkspaceAsync(async ({ root, project }) => {
-    modelConfig.initializeModelConfig(root);
+    modelConfig.initializeModelConfig(root, fixtureSafeStorage);
     fs.writeFileSync(path.join(root, "model-config.json"), JSON.stringify({ provider: "custom", baseUrl: "https://example.test/v1", model: "fixture", apiKey: "test" }));
     const { thread, turn } = threadFor(project.id);
     store.finishResearchTurn(turn.id, { response: "The answer proposes a severity sweep.", status: "completed" });
@@ -447,6 +448,28 @@ test("retry extracts only a failed completed turn and records success without du
       assert.deepEqual(await agent.retryGraphExtraction({ threadId: thread.id, turnId: turn.id, dataWorkspace: root }), { ok: true });
       assert.equal(store.listResearchGraph({ projectId: project.id, threadId: thread.id }).nodes.length, 3);
       await assert.rejects(agent.retryGraphExtraction({ threadId: thread.id, turnId: turn.id, dataWorkspace: root }), /no longer needs a retry/);
+    } finally { global.fetch = originalFetch; }
+  });
+});
+
+test("graph extraction retry uses the profile recorded on the original turn", async () => {
+  await withWorkspaceAsync(async ({ root, project }) => {
+    modelConfig.initializeModelConfig(root, fixtureSafeStorage);
+    fs.writeFileSync(path.join(root, "model-config.json"), JSON.stringify({ provider: "custom", baseUrl: "https://example.test/v1", model: "fallback", apiKey: "default-key" }));
+    const profile = modelConfig.saveModelProfile({ label: "Retry profile", provider: "custom", baseUrl: "https://profile.test/v1", model: "profile-model", apiKey: "profile-key" });
+    const { thread, turn } = threadFor(project.id);
+    store.finishResearchTurn(turn.id, { response: "The answer proposes a severity sweep.", status: "completed" });
+    store.appendResearchEvent({ threadId: thread.id, turnId: turn.id, type: "graph_failed", payload: { reason: "temporary error" } });
+    store.appendResearchEvent({ threadId: thread.id, turnId: turn.id, type: "model_profile_used", payload: { profileId: profile.id } });
+    let authorization = "";
+    const originalFetch = global.fetch;
+    global.fetch = async (_url, options) => {
+      authorization = options.headers.Authorization;
+      return { ok: true, headers: { get: () => "application/json" }, json: async () => ({ choices: [{ message: { role: "assistant", content: JSON.stringify(autoChainPatch) }, finish_reason: "stop" }] }) };
+    };
+    try {
+      assert.deepEqual(await agent.retryGraphExtraction({ threadId: thread.id, turnId: turn.id, dataWorkspace: root }), { ok: true });
+      assert.equal(authorization, "Bearer profile-key");
     } finally { global.fetch = originalFetch; }
   });
 });
@@ -655,7 +678,7 @@ test("extraction prompts support experiments in Research without promoting prepa
 
 test("a completed API Research turn schedules a background graph build", async () => {
   await withWorkspaceAsync(async ({ root, project }) => {
-    modelConfig.initializeModelConfig(root);
+    modelConfig.initializeModelConfig(root, fixtureSafeStorage);
     fs.writeFileSync(path.join(root, "model-config.json"), JSON.stringify({
       provider: "custom",
       baseUrl: "https://example.test/v1",

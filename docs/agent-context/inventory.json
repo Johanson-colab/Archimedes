@@ -41,8 +41,8 @@
     "docs/workbench-journey-beta.md"
   ],
   "totals": {
-    "docs": 64,
-    "docBytes": 274701,
+    "docs": 65,
+    "docBytes": 277218,
     "skills": 60,
     "skillBytes": 910498
   },
@@ -838,6 +838,15 @@
       "title": "Manuscript build receipts",
       "bytes": 3838,
       "lines": 58,
+      "kind": "reference",
+      "status": "active",
+      "claims": []
+    },
+    {
+      "path": "docs/openai-work-models.md",
+      "title": "OpenAI models in Work",
+      "bytes": 2517,
+      "lines": 17,
       "kind": "reference",
       "status": "active",
       "claims": []

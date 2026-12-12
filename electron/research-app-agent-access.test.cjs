@@ -12,6 +12,7 @@ external.runNative = options => nativeHandler(options);
 const agent = require('./agent.cjs');
 const store = require('./store.cjs');
 const config = require('./model-config.cjs');
+const fixtureSafeStorage = require('./test-support/safe-storage.cjs');
 const exec = promisify(execFile);
 test.after(() => { external.runNative = originalNative; });
 function fixture(t) {
@@ -26,7 +27,7 @@ function fixture(t) {
 
 test('API Work turn discovers, searches and reads saved App evidence through audited read-only tools', async t => {
   const f = fixture(t), previousFetch = global.fetch;
-  config.initializeModelConfig(f.root);
+  config.initializeModelConfig(f.root, fixtureSafeStorage);
   config.saveModelConfig({ provider: 'custom', baseUrl: 'https://fixture.invalid/v1', model: 'fixture-model', apiKey: 'fixture-only' });
   let count = 0, resource;
   global.fetch = async (_url, options) => {
