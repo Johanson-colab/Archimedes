@@ -1455,7 +1455,7 @@ function App() {
   >(null);
   const [workspaceSuggestion, setWorkspaceSuggestion] = useState("");
   const [workspaceDialogError, setWorkspaceDialogError] = useState("");
-  const [sessionSwitcherSignal, setSessionSwitcherSignal] = useState(0);
+  const [sessionSwitcherSignal, setSessionSwitcherSignal] = useState<{ open: boolean } | null>(null);
   const [threadVisibility, setThreadVisibility] = useState<"project" | "private">("project");
   const [snapshotRangeThread, setSnapshotRangeThread] = useState<string | null>(null);
   const [shareSnapshot, setShareSnapshot] = useState<Awaited<ReturnType<ResearchDeskBridge["createResearchThreadSnapshot"]>> | null>(null);
@@ -2106,7 +2106,12 @@ function App() {
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setPaletteOpen((open) => !open);
+        setSessionSwitcherSignal({ open: event.shiftKey });
+        if (event.shiftKey) {
+          setPaletteOpen(false);
+        } else {
+          setPaletteOpen((open) => !open);
+        }
       }
     };
     window.addEventListener("keydown", handleWorkbenchShortcut);
@@ -2883,11 +2888,6 @@ function App() {
     }
     function handleSessionShortcut(event: KeyboardEvent) {
       const modifier = event.metaKey || event.ctrlKey;
-      if (modifier && event.shiftKey && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setSessionSwitcherSignal((value) => value + 1);
-        return;
-      }
       if (isTypingTarget(event.target)) return;
       const bracket = modifier && event.shiftKey && (event.code === "BracketLeft" || event.code === "BracketRight");
       const altArrow = event.altKey && !modifier && (event.key === "ArrowUp" || event.key === "ArrowDown");
