@@ -230,3 +230,11 @@ test("agent journey is derived from raw trajectory events", () => {
   assert.match(css, /\.trajectory-json \{[^}]*white-space: pre-wrap/);
   assert.match(css, /\.theme-paper \.right-workbench \{[^}]*background: var\(--workbench-ground\)/);
 });
+
+test("inactive workbench tabs defer the terminal runtime until its first visit", () => {
+  assert.doesNotMatch(app, /import [^\n]+ from "\.\/TerminalPanel"/);
+  assert.match(app, /lazy\(\(\) => import\("\.\/TerminalPanel"\)\)/);
+  assert.match(app, /if \(props.open\) setVisited\(true\)/);
+  assert.match(app, /if \(!visited && !props.open\) return null/);
+  assert.match(app, /<Suspense[^>]*><TerminalRuntime \{\.\.\.props\} \/><\/Suspense>/);
+});
