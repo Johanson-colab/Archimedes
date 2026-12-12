@@ -1462,6 +1462,19 @@ function resolveLibraryProject(projectId) {
   return projectId || ensureDefaultProject(db);
 }
 
+function researchAppReadScope(projectId) {
+  if (typeof projectId !== "string" || !projectId || !canAccessProject(projectId, "viewer")) throw new Error("Research App reads require an accessible current project.");
+  return { projectId, userId: localIdentity.userId };
+}
+
+function searchResearchAppLibrary(projectId, input) {
+  return require("./research-app-library.cjs").libraryAccess(requireDatabase(), researchAppReadScope(projectId)).search(input);
+}
+
+function readResearchAppLibrary(projectId, resourceId, part) {
+  return require("./research-app-library.cjs").libraryAccess(requireDatabase(), researchAppReadScope(projectId)).read(resourceId, part);
+}
+
 function listLibraries(projectId = null) {
   const db = requireDatabase();
   const resolvedProject = resolveLibraryProject(projectId);
@@ -4718,6 +4731,9 @@ function listReproductionAttempts(runId) {
 }
 
 module.exports = {
+  researchAppReadScope,
+  searchResearchAppLibrary,
+  readResearchAppLibrary,
   createWorkspaceStore,
   currentStore,
   captureStore,

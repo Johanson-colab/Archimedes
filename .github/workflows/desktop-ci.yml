@@ -30,6 +30,7 @@ jobs:
       - run: npm run prepare:desktop
       - run: npm run lint
       - run: npm run check:theme
+      - run: npm run check:agent
 
       - name: Restore the pinned Tectonic archive
         id: tex-cache

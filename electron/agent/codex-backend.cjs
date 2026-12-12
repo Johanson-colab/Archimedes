@@ -1,7 +1,8 @@
 const { getSharedEnvironment } = require("../environment-vault.cjs");
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
+const appReadSessionKey = id => createHash('sha256').update(String(id)).digest('hex');
 const { CodexClient } = require('./codex-client.cjs');
 const { NativeSessionBusyError } = require('./native-session-busy.cjs');
 const { createNativeEvents } = require('./codex-events.cjs');
@@ -80,7 +81,7 @@ function* visibleMessages(thread, turn) {
     if (previous.assistant_message) yield { role: 'assistant', content: previous.assistant_message };
   }
 }
-function userPrompt(thread, turn, resume, attachments, experimentBridgeInstructions = "") {
+function userPrompt(thread, turn, resume, attachments, experimentBridgeInstructions = "", researchAppReadInstructions = "") {
   let prompt = String(turn.user_message ?? turn.prompt ?? '');
   const tooLarge = 'The visible history exceeds the native import limit. This chat was preserved; no history was summarized or replayed. Continue an existing native chat or start a smaller chat.';
   if (!resume) {
@@ -96,6 +97,7 @@ function userPrompt(thread, turn, resume, attachments, experimentBridgeInstructi
     assertJsonSize(attachments, VISIBLE_IMPORT_LIMIT, 'The attached context exceeds the native request limit. No request was sent or replayed.');
   }
   if (attachments.length) prompt += `\n\nUser-attached context (metadata only):\n${JSON.stringify(attachments)}`;
+  if (researchAppReadInstructions) prompt += `\n\n${researchAppReadInstructions}`;
   // Shared by Codex, Claude Code and OpenCode; per-turn guidance also reaches
   // resumed native sessions without importing every skill into their context.
   if (turn.mode === "create") prompt += `\n\n${require("./creator-capabilities.cjs").creatorInstructions({ native: true })}`;
@@ -140,7 +142,7 @@ async function answerNativeQuestion(localThreadId, questionId, answers) {
   return { answered: true };
 }
 
-async function nativeSession({ config, workspace, thread, turn, contextItems = [], researchSkill, slidesTemplate, nativeSkill, mineruToken, experimentBridgeInstructions = "", experimentDynamicTools = [], invokeExperimentTool = null, signal = new AbortController().signal, emit = () => {}, recordEvent = () => {}, approve = async () => false, bindings, Client = CodexClient, timeoutMs, compaction = false, ephemeral = false, disableSharedEnvironment = false, runtimeId = thread.id }) {
+async function nativeSession({ config, workspace, thread, turn, contextItems = [], researchSkill, slidesTemplate, nativeSkill, mineruToken, experimentBridgeInstructions = "", experimentDynamicTools = [], invokeExperimentTool = null, researchAppReadInstructions = "", researchAppDynamicTools = [], invokeAppReadTool = null, signal = new AbortController().signal, emit = () => {}, recordEvent = () => {}, approve = async () => false, bindings, Client = CodexClient, timeoutMs, compaction = false, ephemeral = false, disableSharedEnvironment = false, runtimeId = thread.id }) {
   const root = fs.realpathSync(workspace);
   const policy = nativePolicy(config, root);
   const attachments = nativeContext(contextItems);
@@ -162,7 +164,7 @@ async function nativeSession({ config, workspace, thread, turn, contextItems = [
   if (resume && Array.from(activeNativeRuns.values()).some(run => run.bindingId === binding.native_thread_id)) {
     throw new NativeSessionBusyError('codex');
   }
-  let prompt = compaction ? null : userPrompt(thread, turn, resume, attachments, experimentBridgeInstructions);
+  let prompt = compaction ? null : userPrompt(thread, turn, resume, attachments, experimentBridgeInstructions, researchAppReadInstructions);
   if (signal.aborted) throw new Error('Codex turn interrupted before skill setup.');
   if (nativeSkill && (nativeSkill !== 'paper-deep-reading' || researchSkill)) throw new Error('Unsupported native skill.');
   const skill = compaction ? null : nativeSkill === 'paper-deep-reading'
@@ -170,16 +172,22 @@ async function nativeSession({ config, workspace, thread, turn, contextItems = [
     : prepareResearchSkill({ workspace: root, backend: 'codex', thread, requested: researchSkill, slidesTemplate, emit, recordEvent });
   const slideRuntime = require('../paper-slides-environment.cjs').current();
   const slidePreview = skill?.skill === 'paper-to-slides' && slideRuntime ? require('../paper-slides-preview-tool.cjs').createPreviewTool({ workspace: root, runtime: slideRuntime, approve }) : null;
-  const dynamicTools = [...experimentDynamicTools, ...(slidePreview ? [slidePreview.definition] : [])];
+  const dynamicTools = [...experimentDynamicTools, ...researchAppDynamicTools, ...(slidePreview ? [slidePreview.definition] : [])];
   const invokeDynamicTool = async (name, args, toolSignal) => {
     if (slidePreview && name === slidePreview.definition.name) return slidePreview.invoke(args, toolSignal);
+    if (researchAppDynamicTools.some(tool => tool.name === name) && typeof invokeAppReadTool === 'function') return invokeAppReadTool(name, args, toolSignal);
     if (typeof invokeExperimentTool === 'function') return invokeExperimentTool(name, args, toolSignal);
     throw new Error('Unknown native tool.');
   };
   if (slidePreview && resume && !(thread.events || []).some(event => event.type === 'slides_preview_tool' && event.payload?.nativeThreadId === binding.native_thread_id)) {
     resume = false;
-    prompt = userPrompt(thread, turn, false, attachments, experimentBridgeInstructions);
+    prompt = userPrompt(thread, turn, false, attachments, experimentBridgeInstructions, researchAppReadInstructions);
     emit({ type: 'status', title: 'Paper to Slides tools updated', detail: 'Continuing with the saved conversation context in a new native session.' });
+  }
+  if (!compaction && researchAppDynamicTools.length && resume && !(thread.events || []).some(event => event.type === 'research_app_read_tools' && event.payload?.sessionKey === appReadSessionKey(binding.native_thread_id))) {
+    resume = false;
+    prompt = userPrompt(thread, turn, false, attachments, experimentBridgeInstructions, researchAppReadInstructions);
+    emit({ type: 'status', title: 'Research App access enabled', detail: 'Continuing in a new native session with saved visible conversation context and read-only App tools.' });
   }
   const ideaSpark = ideaSparkControls(researchSkill);
   const developerInstructions = (skill?.instructions || ideaSpark.developerInstructions || '') + (slidePreview ? '\nFor PDF/PNG preview, call archimedes_export_slides_preview with pptxPath and outputDirectory. This explicit host capability uses a verified converter after one-operation approval. Do not run LibreOffice through the Codex shell or request a broader sandbox grant for conversion.' : '');
@@ -326,6 +334,7 @@ async function nativeSession({ config, workspace, thread, turn, contextItems = [
     if (ephemeral && result?.thread?.ephemeral !== true) throw new Error('This Codex version did not confirm a temporary session. Update Codex and retry; no graph extraction prompt was sent.');
     active.nativeThreadId = result?.thread?.id;
     if (!active.nativeThreadId) throw new Error('Codex did not return a thread ID.');
+    if (researchAppDynamicTools.length && !resume) recordEvent({ type: 'research_app_read_tools', payload: { sessionKey: appReadSessionKey(active.nativeThreadId), version: 1 } });
     if (slidePreview && !resume) recordEvent({ type: 'slides_preview_tool', payload: { nativeThreadId: active.nativeThreadId, version: 1 } });
     if (resume && active.nativeThreadId !== binding.native_thread_id) throw new Error('Codex returned a different native thread while resuming. No request was replayed.');
     active.bindingId = active.nativeThreadId;

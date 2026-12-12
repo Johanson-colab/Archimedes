@@ -13,19 +13,21 @@ test("App IPC resolves only the sender window's active workspace", async (t) => 
   const end = source.indexOf('  ipcMain.handle("plugins:set-enabled"', start);
   const handlers = new Map(), calls = [], dialogs = [];
   let deletionOptions, response = 1;
-  const runtime = Object.fromEntries(["list", "status", "start", "stop", "install", "pin", "remove"].map((method) => [method, (...args) => { calls.push({ method, args }); return method; }]));
-  new Function("fs", "BrowserWindow", "workspaceForWindow", "ipcMain", "researchAppRuntime", "createResearchAppSetup", "createAppAgent", "agentBackendConfig", "nativeAgent", "researchAppRuntimeOptions", "researchAppDelivery", "require", "runWindowAgent", "dialog", "windowIconPath", "app", source.slice(start, end))(
+  const runtime = Object.fromEntries(["list", "status", "start", "stop", "install", "pin", "remove"].map((method) => [method, (...args) => { calls.push({ method, args }); return method === 'status' ? { status: 'running' } : method; }]));
+  new Function("fs", "BrowserWindow", "workspaceForWindow", "ipcMain", "researchAppRuntime", "createResearchAppSetup", "createAppAgent", "agentBackendConfig", "nativeAgent", "researchAppRuntimeOptions", "researchAppDelivery", "require", "runWindowAgent", "dialog", "windowIconPath", "app", "store", source.slice(start, end))(
     fs, { fromWebContents: (sender) => sender, getAllWindows: () => [{ workspace: root }] }, (owner) => owner?.workspace,
     { handle: (name, handler) => handlers.set(name, handler) }, runtime, () => ({ setup: (...args) => { calls.push({ method: 'setup', args }); return 'setup'; } }),
     () => ({ run: (...args) => { calls.push({ method: 'agent', args }); return 'agent'; } }), {}, {}, {}, undefined,
-    name => { if (name.includes('research-app-delete')) return { createAppDeletion: options => { deletionOptions = options; return { run: (_root, _id, task) => task(), deleteApp: (...args) => { calls.push({ method: 'delete', args }); return 'delete'; } }; } }; if (name.includes('research-app-frontend')) return { createFrontend: () => ({ build: async () => ({ built: true }) }) }; if (name.includes('research-app-repair')) return { createAppRepair: () => async () => {} }; assert.match(name, /research-app-delivery/); return { createDelivery: () => ({ validate: (...args) => { calls.push({ method: 'validate', args }); return 'validate'; }, cancel: (...args) => { calls.push({ method: 'cancel-validation', args }); return 'cancel-validation'; }, restore: (...args) => { calls.push({ method: 'restore', args }); return 'restore'; } }) }; },
-    ({ run }) => run({}), { showMessageBox: async (_owner, options) => { dialogs.push(options); return { response }; } }, () => '/brand/icon.png', { isPackaged: false },
+    name => { if (name.includes('research-app-records')) return { recordConversation: (...args) => calls.push({ method: 'record-conversation', args }), publish: (...args) => { calls.push({ method: 'publish-context', args }); return 'publish-context'; } }; if (name.includes('research-app-delete')) return { createAppDeletion: options => { deletionOptions = options; return { run: (_root, _id, task) => task(), deleteApp: (...args) => { calls.push({ method: 'delete', args }); return 'delete'; } }; } }; if (name.includes('research-app-frontend')) return { createFrontend: () => ({ build: async () => ({ built: true }) }) }; if (name.includes('research-app-repair')) return { createAppRepair: () => async () => {} }; assert.match(name, /research-app-delivery/); return { createDelivery: () => ({ validate: (...args) => { calls.push({ method: 'validate', args }); return 'validate'; }, cancel: (...args) => { calls.push({ method: 'cancel-validation', args }); return 'cancel-validation'; }, restore: (...args) => { calls.push({ method: 'restore', args }); return 'restore'; } }) }; },
+    ({ run }) => run({}), { showMessageBox: async (_owner, options) => { dialogs.push(options); return { response }; } }, () => '/brand/icon.png', { isPackaged: false }, { researchAppReadScope: projectId => { if (projectId !== 'current-project') throw new Error('Project scope is unavailable.'); return { projectId, userId: 'local-user' }; } },
   );
-  assert.equal(handlers.size, 13);
+  assert.equal(handlers.size, 14);
   for (const [name, handler] of handlers) {
     await assert.rejects(async () => handler({ sender: { workspace: root } }, { workspace: other, id: "test" }), /active workspace/);
     await assert.rejects(async () => handler({ sender: {} }, { workspace: root, id: "test" }), /active workspace/);
-    assert.equal(await handler({ sender: { workspace: root } }, { workspace: root, id: "test", pinned: true }), name.split(":")[1]);
+    const result = await handler({ sender: { workspace: root } }, { workspace: root, id: 'test', pinned: true, projectId: 'current-project', prompt: 'Explain', backend: 'codex', record: { id: 'summary', title: 'Summary', kind: 'resource', text: 'Saved' } });
+    if (name === 'research-apps:status') assert.deepEqual(result, { status: 'running' });
+    else assert.equal(result, name.split(':')[1]);
   }
   assert.ok(calls.every((call) => call.args[0] === root));
   response = 0;

@@ -1236,6 +1236,7 @@ const previewBridge = {
   restoreResearchApp: async () => { throw new Error("App restoration requires the desktop app."); },
   setupResearchApp: async () => { throw new Error("Research App setup requires the desktop app."); },
   runResearchAppAgent: async () => { throw new Error("Research App Agents require the desktop app."); },
+  publishResearchAppContext: async () => { throw new Error("Research App context requires the desktop app."); },
   researchAppStatus: async () => ({ status: "stopped", url: null, error: "", logs: "" }),
   startResearchApp: async () => { throw new Error("Research App runtimes require the desktop app."); },
   stopResearchApp: async () => ({ status: "stopped", url: null, error: "", logs: "" }),
@@ -3775,7 +3776,7 @@ function App() {
         <div className="main-workspace" ref={mainWorkspaceRef}>
         <div className={mainSection === "chat" ? `main-view chat-main${sideThread ? " has-side-chat" : ""}` : "main-view knowledge-main"}>
           {(mainSection === "created-apps" || mainSection.startsWith("research-app:")) && <ResearchAppsView
-            key={`${workspace}:${mainSection}`} bridge={desktopBridge} workspace={workspace} apps={generatedApps}
+            key={`${workspace}:${activeProjectId}:${mainSection}`} bridge={desktopBridge} workspace={workspace} projectId={activeProjectId} apps={generatedApps}
             appId={mainSection.startsWith("research-app:") ? mainSection.slice("research-app:".length) : undefined}
             onRefresh={refreshGeneratedApps} onOpen={(id) => setMainSection(`research-app:${id}`)} onBack={() => setMainSection("created-apps")}
           />}

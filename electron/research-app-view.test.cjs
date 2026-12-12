@@ -128,6 +128,28 @@ test("only the active App frame and origin can request a declared Agent", async 
   await React.act(async () => root.unmount());
 });
 
+test('Apps without Agents can share saved context only through their own active frame and host-selected project', async () => {
+  const root = createRoot(document.getElementById('root')), calls = [];
+  const item = { ...draft, status: 'running', url: 'http://127.0.0.1:34567/', agents: [] };
+  const props = { workspace: '/project', projectId: 'current-project', appId: 'sample', apps: [item],
+    bridge: { publishResearchAppContext: async (...args) => { calls.push(args); return { saved: true }; } }, onOpen: () => {}, onRefresh: () => {}, onBack: () => {} };
+  await React.act(async () => root.render(React.createElement(View, props)));
+  const frame = document.querySelector('iframe').contentWindow;
+  const record = { id: 'summary', title: 'Analysis summary', kind: 'resource', text: 'Saved result' };
+  const data = { type: 'archimedes:publish-context', requestId: 'publish-1', projectId: 'attacker-project', record };
+  await React.act(async () => {
+    window.dispatchEvent(new window.MessageEvent('message', { data, origin: 'http://127.0.0.1:1', source: frame }));
+    window.dispatchEvent(new window.MessageEvent('message', { data, origin: 'http://127.0.0.1:34567', source: window }));
+  });
+  assert.equal(calls.length, 0);
+  await React.act(async () => window.dispatchEvent(new window.MessageEvent('message', { data, origin: 'http://127.0.0.1:34567', source: frame })));
+  assert.deepEqual(calls[0], ['/project', 'sample', 'current-project', record]);
+  await React.act(async () => root.render(React.createElement(View, { ...props, projectId: null })));
+  await React.act(async () => window.dispatchEvent(new window.MessageEvent('message', { data, origin: 'http://127.0.0.1:34567', source: frame })));
+  assert.equal(calls.length, 1);
+  await React.act(async () => root.unmount());
+});
+
 test('unverified drafts cannot install and validation/cancel/restore use the host pipeline', async () => {
   const root = createRoot(document.getElementById('root')); const calls = [];
   let item = { ...draft, delivery: { status: 'draft', canRestore: true } };

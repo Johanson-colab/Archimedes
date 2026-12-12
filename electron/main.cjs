@@ -724,6 +724,7 @@ app.whenReady().then(async () => {
   }
   app.on("before-quit", () => slidesEnvironment.cancel());
   literatureHistory = createLiteratureHistory(app.getPath("userData"));
+  require("./agent/research-app-access.cjs").initialize({ literatureHistory });
   webSearch.initializeWebSearch(app.getPath("userData"), environmentVault);
   // Passwords and reproduction tokens share one OS keychain-backed codec; both
   // are useless if the machine cannot encrypt, so both refuse to save instead.
@@ -964,7 +965,7 @@ app.whenReady().then(async () => {
       const owner = BrowserWindow.getAllWindows().find(window => workspaceForWindow(window) === researchApp.workspace);
       if (!owner) return false;
       const result = await dialog.showMessageBox(owner, { type: "question", title: "Research App Agent request", message: `${researchApp.name} requests ${backend}`,
-        detail: `Prompt:\n${prompt}\n\nApp skills: ${researchApp.skills.join(", ") || "none"}. This sends the prompt and any Agent-selected context to the selected provider. Tool operations may require separate approval.`, buttons: ["Cancel", "Run Agent"], defaultId: 0, cancelId: 0 });
+        detail: `Prompt:\n${prompt}\n\nApp skills: ${researchApp.skills.join(", ") || "none"}. This sends the prompt and any Agent-selected context to the selected provider. Completed App conversations are saved locally for the current project and can be read by its main Agent. Tool operations may require separate approval.`, buttons: ["Cancel", "Run Agent"], defaultId: 0, cancelId: 0 });
       return result.response === 1;
     },
     approveTool: async ({ app: researchApp, backend, request }) => {
@@ -1041,7 +1042,18 @@ app.whenReady().then(async () => {
   });
   ipcMain.handle("research-apps:agent", (event, input = {}) => {
     const workspace = researchAppWorkspace(event, input);
-    return appDeletion.run(workspace, input.id, () => appAgent.run(workspace, input.id, input));
+    const scope = store.researchAppReadScope(input.projectId);
+    return appDeletion.run(workspace, input.id, async () => {
+      const response = await appAgent.run(workspace, input.id, input);
+      require("./research-app-records.cjs").recordConversation(workspace, input.id, scope, { backend: input.backend, prompt: input.prompt, response });
+      return response;
+    });
+  });
+  ipcMain.handle("research-apps:publish-context", (event, input = {}) => {
+    const workspace = researchAppWorkspace(event, input);
+    const scope = store.researchAppReadScope(input.projectId);
+    if (researchAppRuntime.status(workspace, input.id).status !== "running") throw new Error("Start the App before sharing its content.");
+    return appDeletion.run(workspace, input.id, () => require("./research-app-records.cjs").publish(workspace, input.id, scope, input.record));
   });
   for (const operation of ["list", "status", "start", "stop", "install", "pin", "remove"]) {
     ipcMain.handle(`research-apps:${operation}`, (event, input = {}) => {

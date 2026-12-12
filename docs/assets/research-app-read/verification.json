@@ -1,0 +1,45 @@
+{
+  "baseline": {
+    "main_agent_app_read_tools": false
+  },
+  "after": {
+    "tools": [
+      "list_research_apps",
+      "search_research_app_content",
+      "read_research_app_content"
+    ],
+    "focused": {
+      "passed": 51,
+      "failed": 0
+    },
+    "full": {
+      "tests": 1769,
+      "passed": 1761,
+      "skipped": 7,
+      "failed": 1,
+      "failure": "Existing local LaTeX phvr7t.tfm is missing"
+    },
+    "checks": [
+      "lint",
+      "build",
+      "theme",
+      "diff whitespace"
+    ],
+    "native_protocols": [
+      "codex",
+      "claude",
+      "opencode"
+    ],
+    "live_codex": {
+      "backend": "codex",
+      "ephemeral": true,
+      "syntheticOnly": true,
+      "passed": true,
+      "operations": [
+        "list_research_apps",
+        "search_research_app_content",
+        "read_research_app_content"
+      ]
+    }
+  }
+}
