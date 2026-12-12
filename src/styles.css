@@ -9280,6 +9280,30 @@ html[data-menu-style="glass"] .menu-surface {
 .menu-surface .menu-item-rich {
   padding: 10px 12px;
 }
+.menu-surface .model-catalog-header {
+  height: auto;
+  min-height: 33px;
+  gap: 8px;
+  padding: 4px 0 6px 8px;
+  color: var(--menu-ink);
+  background: transparent;
+  border-color: var(--menu-divider);
+  font-weight: 500;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.menu-surface .model-catalog-header button {
+  flex: none;
+  color: var(--menu-ink);
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.menu-surface .model-catalog-header button:hover:not(:disabled) {
+  background: var(--menu-hover-bg);
+}
+.menu-surface .model-catalog-header button:disabled {
+  color: var(--menu-disabled-ink);
+}
 .menu-surface .model-catalog-list button.active,
 .menu-surface .model-catalog-list button:hover:not(:disabled) {
   color: var(--menu-hover-ink);
