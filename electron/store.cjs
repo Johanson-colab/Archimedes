@@ -1441,9 +1441,7 @@ function paperUserState(paperId, userId = localIdentity.userId) {
   return row || null;
 }
 
-function hydratePaper(row) {
-  const state = paperUserState(row.id);
-  const bibliography = bibliographyRecords.bibliography(requireDatabase(), row.id);
+function hydratePaper(row, state = paperUserState(row.id), bibliography = bibliographyRecords.bibliography(requireDatabase(), row.id)) {
   return {
     ...row,
     authors: JSON.parse(row.authors_json || "[]"),
@@ -1565,13 +1563,22 @@ function listPapers(libraryId, query = "") {
   if (!canAccessProject(library.project_id, "viewer")) throw new Error("You do not have access to this library.");
   const pattern = `%${query.trim()}%`;
   return db.prepare(`
-    SELECT papers.* FROM papers
+    SELECT papers.*, paper_user_state.reading_status AS user_status,
+      paper_user_state.starred AS user_starred, paper_user_state.notes AS user_notes,
+      paper_user_state.tags_json AS user_tags, paper_user_state.updated_at AS user_updated,
+      paper_bibliography.citekey, paper_bibliography.entry_type
+    FROM papers
     INNER JOIN library_papers ON library_papers.paper_id = papers.id
     LEFT JOIN paper_user_state ON paper_user_state.paper_id = papers.id AND paper_user_state.user_id = ?
+    LEFT JOIN paper_bibliography ON paper_bibliography.paper_id = papers.id
     WHERE library_papers.library_id = ?
       AND (? = '' OR papers.title LIKE ? OR papers.abstract LIKE ? OR papers.authors_json LIKE ? OR papers.venue LIKE ?)
     ORDER BY COALESCE(paper_user_state.starred, papers.starred) DESC, papers.year DESC, library_papers.added_at DESC
-  `).all(localIdentity.userId, libraryId, query.trim(), pattern, pattern, pattern, pattern).map(hydratePaper);
+  `).all(localIdentity.userId, libraryId, query.trim(), pattern, pattern, pattern, pattern).map(({
+    user_status, user_starred, user_notes, user_tags, user_updated, citekey, entry_type, ...paper
+  }) => hydratePaper(paper, {
+    reading_status: user_status, starred: user_starred, notes: user_notes, tags_json: user_tags, updated_at: user_updated,
+  }, { citekey: citekey || "", entryType: entry_type || "article" }));
 }
 
 function getPaper(id) {

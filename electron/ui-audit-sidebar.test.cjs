@@ -236,7 +236,28 @@ test("search opens a command palette and Ctrl/Cmd+K is wired", () => {
   assert.match(app, /event\.key\.toLowerCase\(\) === "k"/);
   assert.match(app, /<CommandPalette open=\{paletteOpen\}/);
   assert.match(palette, /<Dialog open=\{open\} onClose=\{onClose\}/);
-  assert.match(palette, /ariaLabel="Command palette"/);
+  assert.match(palette, /ariaLabel=\{t\("Command palette"\)\}/);
   assert.match(palette, /event\.key === "ArrowDown"/);
   assert.match(palette, /event\.key === "Enter"/);
+});
+
+test("palette navigation follows rendered groups and requires every search term", async t => {
+  const { createServer } = await import("vite");
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, watch: null }, logLevel: "silent" });
+  t.after(() => server.close());
+  const { paletteResults } = await server.ssrLoadModule("/src/CommandPalette.tsx");
+  const commands = [
+    { group: "Work", label: "New project", detail: "Bind a folder" },
+    { group: "Panels", label: "Files" },
+    { group: "Work", label: "New chat" },
+    { group: "Work", label: "New workspace", disabled: true },
+    { group: "Panels", label: "Files settings" },
+  ];
+  const labels = query => paletteResults(commands, query).map(command => command.label);
+  assert.deepEqual(labels(""), ["New project", "New chat", "Files", "Files settings"]);
+  assert.deepEqual(labels("new missing"), []);
+  assert.deepEqual(labels("new"), ["New project", "New chat"]);
+  assert.deepEqual(labels(" WORK  folder "), ["New project"]);
+  assert.deepEqual(labels("Panels files"), ["Files", "Files settings"]);
+  assert.deepEqual(labels("files settings"), ["Files settings"]);
 });
