@@ -562,6 +562,10 @@ function readPreviewSidebarSettings() {
   return { version: 4, layout: "flat" as const, disabledCore: [...defaultDisabledResearchApps] };
 }
 
+async function desktopOnlySsh(): Promise<never> {
+  throw new Error("Manage SSH servers in the Archimedes desktop app.");
+}
+
 const previewBridge = {
   ...previewLibraryBridge,
   getInitialWorkspace: async () => null,
@@ -1147,6 +1151,10 @@ const previewBridge = {
     window.localStorage.removeItem(`archimedes-journey-summary:${threadId}`);
     return { cleared: true };
   },
+  listSshServers: async () => [],
+  saveSshServer: desktopOnlySsh,
+  testSshServer: desktopOnlySsh,
+  deleteSshServer: desktopOnlySsh,
   getTerminalSettings: async () => previewTerminalSettings,
   saveTerminalSettings: async (input: Partial<TerminalSettings>) => {
     previewTerminalSettings = { ...previewTerminalSettings, ...input };
