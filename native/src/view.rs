@@ -1,3 +1,4 @@
+use crate::fonts;
 use crate::reader::{Page, Reader, Source};
 use archimedes_native::store::{PAGE_SIZE, Session};
 use eframe::egui::{self, *};
@@ -6,6 +7,10 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Copy)]
 struct Theme {
     canvas: Color32,
+    bar: Color32,
+    bubble: Color32,
+    control: Color32,
+    text: Color32,
     rail: Color32,
     ink: Color32,
     muted: Color32,
@@ -19,23 +24,31 @@ impl Theme {
         let rgb = Color32::from_rgb;
         if dark {
             Self {
-                canvas: rgb(27, 29, 31),
-                rail: rgb(33, 36, 38),
-                ink: rgb(238, 240, 237),
-                muted: rgb(174, 182, 183),
-                accent: rgb(135, 218, 192),
-                tint: rgb(40, 65, 60),
-                line: rgb(60, 65, 67),
+                canvas: rgb(22, 22, 22),
+                bar: rgb(22, 22, 22),
+                rail: rgb(29, 29, 29),
+                bubble: rgb(42, 42, 42),
+                ink: rgb(237, 237, 237),
+                muted: rgb(191, 188, 185),
+                text: rgb(215, 215, 215),
+                accent: rgb(233, 233, 233),
+                tint: rgb(47, 47, 47),
+                control: rgb(35, 35, 35),
+                line: rgb(74, 74, 74),
             }
         } else {
             Self {
-                canvas: rgb(255, 254, 252),
-                rail: rgb(247, 247, 244),
-                ink: rgb(31, 41, 40),
-                muted: rgb(94, 104, 103),
-                accent: rgb(17, 102, 83),
-                tint: rgb(225, 240, 232),
-                line: rgb(222, 226, 221),
+                canvas: rgb(251, 250, 248),
+                bar: rgb(255, 253, 248),
+                rail: rgb(244, 240, 233),
+                bubble: rgb(240, 238, 234),
+                ink: rgb(37, 36, 34),
+                muted: rgb(100, 95, 89),
+                text: rgb(55, 52, 47),
+                accent: rgb(37, 36, 34),
+                tint: rgb(226, 222, 216),
+                control: rgb(255, 254, 253),
+                line: rgb(225, 221, 214),
             }
         }
     }
@@ -70,24 +83,50 @@ impl Theme {
 
 pub struct App {
     reader: Reader,
+    wordmark: TextureHandle,
     theme: Theme,
     dark: bool,
     zh: bool,
     copied: Option<(usize, Instant)>,
     search_due: Option<Instant>,
+    sessions_open: bool,
+    focus_search: bool,
+    collapsed: bool,
+    help: bool,
+    find: String,
+    match_index: usize,
+    matches: usize,
+    scroll_match: bool,
 }
 
 impl App {
     pub fn new(ctx: Context, root: Source, dark: bool, zh: bool) -> Self {
+        fonts::install(&ctx);
+        let mark = eframe::icon_data::from_png_bytes(include_bytes!("../fonts/wordmark.png"))
+            .expect("bundled wordmark");
+        let image = ColorImage::from_rgba_unmultiplied(
+            [mark.width as usize, mark.height as usize],
+            &mark.rgba,
+        );
+        let wordmark = ctx.load_texture("Archimedes", image, TextureOptions::LINEAR);
         let theme = Theme::new(dark);
         theme.apply(&ctx, dark);
         Self {
             reader: Reader::new(ctx, root),
+            wordmark,
             theme,
             dark,
             zh,
             copied: None,
             search_due: None,
+            sessions_open: false,
+            focus_search: false,
+            collapsed: false,
+            help: false,
+            find: String::new(),
+            match_index: 0,
+            matches: 0,
+            scroll_match: false,
         }
     }
     fn t(&self, en: &'static str, zh: &'static str) -> &'static str {
@@ -96,6 +135,8 @@ impl App {
     fn connect(&mut self, root: Source) {
         self.search_due = None;
         self.copied = None;
+        self.sessions_open = false;
+        self.find.clear();
         self.reader.connect(root);
     }
     fn pick(&mut self) {
@@ -109,46 +150,287 @@ impl App {
     fn refresh_list(&mut self, offset: usize) {
         self.search_due = None;
         self.copied = None;
+        self.find.clear();
         self.reader.list(offset);
     }
+    fn keyboard(&self, ctx: &Context) -> Option<usize> {
+        ctx.input_mut(|input| {
+            let index = self.reader.selected;
+            if input.consume_key(Modifiers::ALT, Key::ArrowDown) {
+                (index + 1 < self.reader.sessions.items.len()).then_some(index + 1)
+            } else if input.consume_key(Modifiers::ALT, Key::ArrowUp) {
+                index.checked_sub(1)
+            } else {
+                None
+            }
+        })
+    }
+    fn switch_workspace(&mut self, index: usize) {
+        self.reader.space = index;
+        self.reader.filter.clear();
+        self.reader.archived = false;
+        self.sessions_open = false;
+        self.refresh_list(0);
+    }
+
     fn sidebar(&mut self, ui: &mut Ui) {
         let c = self.theme;
+        let width = ui.available_width();
         ui.horizontal(|ui| {
-            logo(ui, c);
-            ui.label(RichText::new("Archimedes").size(21.).strong());
-        });
-        ui.add_space(14.);
-        ui.label(
-            RichText::new(self.t("WORKSPACE", "工作区"))
-                .size(11.)
-                .strong()
-                .color(c.muted),
-        );
-        let mut space = self.reader.space;
-        let label =
-            |s: &archimedes_native::store::Workspace| format!("{}  /  {}", s.project, s.name);
-        let selected = self
-            .reader
-            .spaces
-            .get(space)
-            .map(label)
-            .unwrap_or_else(|| self.t("No workspace", "没有工作区").to_owned());
-        ComboBox::from_id_salt("workspace")
-            .width(ui.available_width())
-            .truncate()
-            .selected_text(selected)
-            .show_ui(ui, |ui| {
-                for (i, s) in self.reader.spaces.iter().enumerate() {
-                    ui.selectable_value(&mut space, i, label(s));
+            ui.add_space(9.);
+            ui.add(
+                Image::new(&self.wordmark)
+                    .fit_to_exact_size(vec2(108., 16.2))
+                    .tint(c.ink),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if small_button(ui, "←", self.t("Hide sidebar", "收起侧栏")).clicked() {
+                    self.collapsed = true;
+                }
+                let find = ui
+                    .add_sized([26., 26.], Button::new("").frame(false))
+                    .on_hover_text(self.t("Search sessions", "搜索会话"));
+                let center = find.rect.center() - vec2(1., 1.);
+                let pen = Stroke::new(1.25_f32, c.muted);
+                ui.painter().circle_stroke(center, 4.5, pen);
+                ui.painter()
+                    .line_segment([center + vec2(3., 3.), center + vec2(6., 6.)], pen);
+                if find.clicked() {
+                    self.sessions_open = true;
+                    self.focus_search = true;
                 }
             });
-        if space != self.reader.space {
-            self.reader.space = space;
-            self.reader.filter.clear();
-            self.reader.archived = false;
-            self.refresh_list(0);
+        });
+        ui.add_space(10.);
+        let open_label = self.t("Open workspace", "打开工作区");
+        let open = ui.add_sized(
+            [width, 38.],
+            Button::new("")
+                .fill(if self.dark {
+                    c.control
+                } else {
+                    Color32::from_rgb(238, 236, 232)
+                })
+                .stroke(Stroke::new(1_f32, c.line))
+                .corner_radius(6),
+        );
+        open.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, open_label));
+        let plus = open.rect.left_center() + vec2(19., 0.);
+        for v in [vec2(5., 0.), vec2(0., 5.)] {
+            ui.painter()
+                .line_segment([plus - v, plus + v], Stroke::new(1.3_f32, c.ink));
         }
-        ui.add_space(9.);
+        ui.painter().text(
+            open.rect.left_center() + vec2(37., 0.),
+            Align2::LEFT_CENTER,
+            open_label,
+            fonts::strong(14.),
+            c.ink,
+        );
+        if open.clicked() {
+            self.pick()
+        }
+        ui.add_space(13.);
+        ScrollArea::vertical()
+            .max_height((ui.available_height() - 58.).max(50.))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.;
+                side_label(ui, self.t("Research Apps", "科研应用"), c.muted);
+                let apps = [
+                    self.t("Library", "文献库"),
+                    self.t("Literature Review", "文献综述"),
+                    self.t("Daily papers", "每日论文"),
+                    self.t("Data analysis", "数据分析"),
+                    self.t("Paper writing", "论文写作"),
+                ];
+                for (index, name) in apps.into_iter().enumerate() {
+                    let (r, response) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 30.), Sense::hover());
+                    let muted = c.muted.gamma_multiply(0.8);
+                    app_symbol(ui, r.left_center() + vec2(15., 0.), index, muted);
+                    ui.painter().text(
+                        r.left_center() + vec2(31., 0.),
+                        Align2::LEFT_CENTER,
+                        name,
+                        FontId::proportional(14.),
+                        muted,
+                    );
+                    response.on_hover_text(self.t(
+                        "Available in the full desktop app. This reader only opens sessions.",
+                        "科研应用需在完整桌面版中使用，本阅读器仅支持查看会话。",
+                    ));
+                }
+                ui.add_space(13.);
+                side_label(ui, self.t("Projects", "项目"), c.muted);
+                let mut choice = None;
+                for (i, space) in self.reader.spaces.iter().enumerate() {
+                    if i == 0 || self.reader.spaces[i - 1].project_id != space.project_id {
+                        side_label(ui, &space.project, c.muted);
+                    }
+                    ui.horizontal(|ui| {
+                        ui.add_space(14.);
+                        let active = i == self.reader.space;
+                        let (rect, r) =
+                            ui.allocate_exact_size(vec2(ui.available_width(), 28.), Sense::click());
+                        r.widget_info(|| {
+                            WidgetInfo::selected(
+                                WidgetType::SelectableLabel,
+                                true,
+                                active,
+                                &space.name,
+                            )
+                        });
+                        if active || r.hovered() || r.has_focus() {
+                            ui.painter().rect_filled(
+                                rect,
+                                5.,
+                                if active { c.tint } else { c.canvas },
+                            );
+                        }
+                        paint_label(ui, rect, &space.name, c.ink);
+                        if r.on_hover_text(&space.name).clicked() {
+                            choice = Some(i);
+                        }
+                    });
+                }
+                if let Some(i) = choice {
+                    self.switch_workspace(i);
+                }
+            });
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.add_space(8.);
+            ui.label(
+                RichText::new(if self.reader.source.is_none() {
+                    self.t("Sample data", "示例数据")
+                } else {
+                    self.t("Read only", "只读")
+                })
+                .font(fonts::strong(12.))
+                .color(c.muted),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if small_button(ui, "◐", self.t("Switch appearance", "切换外观")).clicked() {
+                    self.dark = !self.dark;
+                    self.theme = Theme::new(self.dark);
+                    self.theme.apply(ui.ctx(), self.dark);
+                }
+                if ui
+                    .add(
+                        Button::new(RichText::new(self.t("中文", "English")).size(12.))
+                            .frame(false),
+                    )
+                    .clicked()
+                {
+                    self.zh = !self.zh
+                }
+            });
+        });
+    }
+
+    fn toolbar(&mut self, ui: &mut Ui) {
+        let c = self.theme;
+        ui.spacing_mut().item_spacing.x = 6.;
+        ui.spacing_mut().button_padding = vec2(6., 3.);
+        ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::NONE;
+        ui.visuals_mut().widgets.inactive.weak_bg_fill = c.bar;
+        if self.collapsed && small_button(ui, "→", self.t("Show sidebar", "展开侧栏")).clicked()
+        {
+            self.collapsed = false
+        }
+        if let Some(space) = self.reader.spaces.get(self.reader.space) {
+            let bounded = (ui.available_width() * 0.2).min(185.);
+            ui.add_sized(
+                [bounded.min(72.), 25.],
+                Label::new(
+                    RichText::new(&space.project)
+                        .font(fonts::strong(11.))
+                        .color(c.muted),
+                )
+                .truncate()
+                .sense(Sense::hover()),
+            )
+            .on_hover_text(&space.project);
+            ui.label(RichText::new("/").color(c.muted));
+            let mut choice = self.reader.space;
+            ComboBox::from_id_salt("spaces")
+                .width(bounded.min(90.))
+                .icon(|ui, r, v, _| chevron(ui, r.center(), v.fg_stroke.color))
+                .truncate()
+                .selected_text(RichText::new(&space.name).size(11.).color(c.muted))
+                .show_ui(ui, |ui| {
+                    for (i, w) in self.reader.spaces.iter().enumerate() {
+                        if w.project_id == space.project_id {
+                            ui.selectable_value(&mut choice, i, &w.name);
+                        }
+                    }
+                });
+            if choice != self.reader.space {
+                self.switch_workspace(choice);
+            }
+        }
+        let title = self
+            .reader
+            .sessions
+            .items
+            .get(self.reader.selected)
+            .map(|s| s.title.as_str())
+            .unwrap_or(self.t("Sessions", "会话"));
+        let width = (ui.available_width() - 94.).clamp(72., 280.);
+        let chip = ui
+            .scope_builder(
+                UiBuilder::new().max_rect(Rect::from_min_size(ui.cursor().min, vec2(width, 27.))),
+                |ui| {
+                    ui.add(
+                        Button::new(
+                            RichText::new(format!("┃  {title}      "))
+                                .font(fonts::strong(11.))
+                                .color(c.muted),
+                        )
+                        .frame(false)
+                        .truncate(),
+                    )
+                },
+            )
+            .inner
+            .on_hover_text(title);
+        chevron(ui, chip.rect.right_center() - vec2(9., 0.), c.muted);
+        if chip.clicked() {
+            self.sessions_open = !self.sessions_open;
+            self.focus_search = self.sessions_open;
+        }
+        let mut open = self.sessions_open;
+        Popup::from_response(&chip)
+            .open_bool(&mut open)
+            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+            .width(420.)
+            .show(|ui| {
+                ui.set_width(396.);
+                self.switcher(ui);
+            });
+        self.sessions_open = open;
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if small_button(ui, "↻", self.t("Reload workspace", "重新加载工作区")).clicked()
+            {
+                self.connect(self.reader.source.clone())
+            }
+            if self.reader.source.is_some()
+                && small_button(ui, "↩", self.t("Open sample", "查看示例")).clicked()
+            {
+                self.connect(None)
+            }
+            if small_button(ui, "?", self.t("Keyboard shortcuts", "键盘快捷键")).clicked() {
+                self.help = !self.help
+            }
+        });
+    }
+    fn switcher(&mut self, ui: &mut Ui) {
+        let c = self.theme;
+        ui.label(RichText::new(self.t("Sessions", "会话")).font(fonts::strong(15.)));
+        if let Some(w) = self.reader.spaces.get(self.reader.space) {
+            ui.label(RichText::new(&w.name).size(12.).color(c.muted));
+        }
         ui.horizontal(|ui| {
             let w = (ui.available_width() - 8.) * 0.5;
             for (archived, title) in [
@@ -177,10 +459,16 @@ impl App {
         });
         ui.add_space(3.);
         let search_id = Id::new("session-search");
-        if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
-            ui.memory_mut(|m| m.request_focus(search_id))
+        if self.focus_search {
+            if ui.is_sizing_pass() {
+                ui.ctx()
+                    .request_discard("Measure session popup before focus");
+            } else {
+                self.focus_search = false;
+                ui.memory_mut(|m| m.request_focus(search_id));
+            }
         }
-        let hint = self.t("Search all session titles", "搜索全部会话标题");
+        let hint = self.t("Search sessions", "搜索会话");
         let mut reset = false;
         ui.horizontal(|ui| {
             let width = ui.available_width()
@@ -220,19 +508,9 @@ impl App {
             ui.ctx()
                 .request_repaint_after(due.saturating_duration_since(Instant::now()));
         }
-        let keyboard = ui.input_mut(|input| {
-            let index = self.reader.selected;
-            if input.consume_key(Modifiers::ALT, Key::ArrowDown) {
-                (index + 1 < self.reader.sessions.items.len()).then_some(index + 1)
-            } else if input.consume_key(Modifiers::ALT, Key::ArrowUp) {
-                index.checked_sub(1)
-            } else {
-                None
-            }
-        });
-        ui.add_space(7.);
+        let keyboard = self.keyboard(ui.ctx());
         let mut chosen = None;
-        let available = ui.available_height()
+        let available = 260.
             - if self.reader.sessions.more || self.reader.sessions.offset > 0 {
                 42.
             } else {
@@ -255,7 +533,9 @@ impl App {
             });
         if let Some(i) = chosen {
             self.copied = None;
+            self.find.clear();
             self.reader.select(i, 0);
+            ui.close();
         }
         if let Some(offset) = pager(ui, &self.reader.sessions, self.zh) {
             self.refresh_list(offset)
@@ -264,49 +544,86 @@ impl App {
 
     fn footer(&mut self, ui: &mut Ui) {
         let c = self.theme;
-        ui.horizontal(|ui| {
-            let demo = self.reader.source.is_none();
-            let label = if demo {
-                self.t("Sample data", "示例数据")
-            } else {
-                self.t("Read only", "只读")
-            };
-            ui.label(RichText::new(label).size(13.).strong().color(c.accent));
-            if !demo && let Some(path) = &self.reader.source {
-                ui.add_sized(
-                    [ui.available_width() - 335., 24.],
-                    Label::new(
-                        RichText::new(path.display().to_string())
-                            .size(13.)
-                            .color(c.muted),
-                    )
-                    .truncate(),
-                )
-                .on_hover_text(path.display().to_string());
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button(self.t("Open folder…", "打开目录…")).clicked() {
-                    self.pick()
+        let hint = self.t("Find text on this page…", "在本页对话中查找…");
+        Frame::new()
+            .fill(c.control)
+            .stroke(Stroke::new(1_f32, c.line))
+            .inner_margin(13)
+            .corner_radius(8)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let input = ui.add(
+                    TextEdit::singleline(&mut self.find)
+                        .frame(false)
+                        .desired_width(f32::INFINITY)
+                        .font(FontId::proportional(14.))
+                        .hint_text(RichText::new(hint).color(c.muted)),
+                );
+                if input.changed() {
+                    self.match_index = 0;
+                    self.scroll_match = true;
                 }
-                if ui.button(self.t("中文", "English")).clicked() {
-                    self.zh = !self.zh
+                if input.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                    self.match_index += 1;
+                    self.scroll_match = true;
+                    input.request_focus();
                 }
-                if ui
-                    .button(if self.dark {
-                        self.t("Light", "浅色")
-                    } else {
-                        self.t("Dark", "深色")
-                    })
-                    .clicked()
-                {
-                    self.dark = !self.dark;
-                    self.theme = Theme::new(self.dark);
-                    self.theme.apply(ui.ctx(), self.dark);
-                }
-                if !demo && ui.button(self.t("Sample", "查看示例")).clicked() {
-                    self.connect(None)
-                }
+                ui.add_space(43.);
+                ui.horizontal(|ui| {
+                    if small_button(ui, "＋", self.t("Open workspace", "打开工作区")).clicked()
+                    {
+                        self.pick()
+                    }
+                    let label = self
+                        .reader
+                        .source
+                        .as_ref()
+                        .and_then(|p| p.file_name())
+                        .and_then(|s| s.to_str())
+                        .unwrap_or(self.t("Sample workspace", "示例工作区"));
+                    ui.add_sized(
+                        [ui.available_width().min(170.), 24.],
+                        Label::new(RichText::new(label).color(c.muted).size(11.)).truncate(),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if !self.find.is_empty() {
+                            if small_button(ui, "↓", self.t("Next match", "下一项")).clicked()
+                            {
+                                self.match_index += 1;
+                                self.scroll_match = true;
+                            }
+                            if small_button(ui, "↑", self.t("Previous match", "上一项")).clicked()
+                            {
+                                self.match_index = (self.match_index + self.matches.max(1) - 1)
+                                    % self.matches.max(1);
+                                self.scroll_match = true;
+                            }
+                            ui.label(
+                                RichText::new(format!(
+                                    "{} / {}",
+                                    if self.matches == 0 {
+                                        0
+                                    } else {
+                                        self.match_index % self.matches + 1
+                                    },
+                                    self.matches
+                                ))
+                                .size(12.)
+                                .color(c.muted),
+                            );
+                        }
+                    });
+                });
             });
+        ui.vertical_centered(|ui| {
+            ui.label(
+                RichText::new(self.t(
+                    "Read only. Search this page or open another workspace.",
+                    "只读模式。可查找本页内容，或打开其他工作区。",
+                ))
+                .size(11.)
+                .color(c.muted),
+            );
         });
     }
 
@@ -324,12 +641,11 @@ impl App {
             }
             return;
         }
-        let Some(session) = self.reader.sessions.items.get(self.reader.selected) else {
-            if self.reader.busy {
-                ui.spinner();
-                return;
-            }
-            ui.add_space(48.);
+        if self.reader.busy {
+            ui.spinner();
+            return;
+        }
+        let Some(s) = self.reader.sessions.items.get(self.reader.selected) else {
             ui.heading(if self.reader.spaces.is_empty() {
                 self.t("No accessible workspaces", "没有可访问的工作区")
             } else if self.reader.filter.is_empty() {
@@ -337,81 +653,60 @@ impl App {
             } else {
                 self.t("No matching sessions", "未找到匹配的会话")
             });
-            if !self.reader.filter.is_empty()
-                && ui.button(self.t("Clear search", "清空搜索")).clicked()
-            {
-                self.reader.filter.clear();
-                self.refresh_list(0);
+            if ui.button(self.t("Browse sessions", "浏览会话")).clicked() {
+                self.sessions_open = true;
+                self.focus_search = true;
             }
             return;
         };
-        let heading = if self.reader.archived {
-            self.t("ARCHIVED SESSION", "已归档会话")
-        } else {
-            self.t("RESEARCH SESSION", "研究会话")
-        };
-        ui.label(RichText::new(heading).size(11.).strong().color(c.accent));
-        ui.add(Label::new(RichText::new(&session.title).size(26.).strong()).truncate())
-            .on_hover_text(&session.title);
-        ui.label(
-            RichText::new(metadata(session, self.zh))
-                .size(13.)
-                .color(c.muted),
-        );
-        ui.add_space(6.);
-        ui.separator();
-        ui.add_space(6.);
-        if self.reader.busy {
-            ui.spinner();
-            return;
-        }
         if let Some(page) = pager(ui, &self.reader.turns, self.zh) {
-            self.copied = None;
             self.reader.select(self.reader.selected, page);
+            self.copied = None;
+            self.match_index = 0;
+            self.scroll_match = true;
             return;
         }
         if self.reader.turns.items.is_empty() {
             ui.label(self.t("This session has no messages yet.", "此会话暂无消息。"));
             return;
         }
-        let mut copied_row = self.copied;
+        let needle = self.find.trim().to_lowercase();
+        let mut copied = self.copied;
+        let mut hits = Vec::new();
         ScrollArea::vertical()
-            .id_salt(("turns", &session.id, self.reader.turns.offset))
+            .id_salt(("turns", &s.id, self.reader.turns.offset))
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 9.;
+                ui.spacing_mut().item_spacing.y = 0.;
                 for (i, turn) in self.reader.turns.items.iter().enumerate() {
-                    ui.add_space(3.);
-                    Frame::new()
-                        .fill(c.tint)
-                        .corner_radius(12)
-                        .inner_margin(Margin::symmetric(17, 14))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(
-                                RichText::new(self.t("You", "你"))
-                                    .strong()
-                                    .size(13.)
-                                    .color(c.accent),
-                            );
-                            ui.add(
-                                Label::new(RichText::new(&turn.user).size(16.))
-                                    .wrap()
-                                    .selectable(true),
-                            );
-                        });
+                    ui.add_space(35.);
+                    let question = ui
+                        .with_layout(Layout::right_to_left(Align::TOP), |ui| {
+                            Frame::new()
+                                .fill(c.bubble)
+                                .corner_radius(7)
+                                .inner_margin(Margin::symmetric(14, 11))
+                                .show(ui, |ui| {
+                                    ui.set_max_width(ui.available_width() * 0.88);
+                                    paragraph(ui, &turn.user, c.ink);
+                                });
+                        })
+                        .response;
+                    if !needle.is_empty() && turn.user.to_lowercase().contains(&needle) {
+                        hits.push(question.rect)
+                    }
+                    ui.add_space(29.);
                     ui.horizontal(|ui| {
                         ui.label(
                             RichText::new("Archimedes")
-                                .strong()
-                                .color(c.accent)
-                                .size(14.),
+                                .font(fonts::strong(11.))
+                                .color(c.muted),
                         );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let copied = self
-                                .copied
-                                .is_some_and(|(index, t)| index == i && t.elapsed().as_secs() < 2);
-                            let title = if copied {
+                            let done = copied.is_some_and(|(idx, when)| {
+                                idx == i && when.elapsed().as_secs() < 2
+                            });
+                            let label = if done {
                                 self.t("Copied", "已复制")
                             } else {
                                 self.t("Copy reply", "复制回复")
@@ -419,36 +714,146 @@ impl App {
                             if !turn.assistant.is_empty()
                                 && ui
                                     .add(
-                                        Button::new(RichText::new(title).color(c.muted).size(13.))
+                                        Button::new(RichText::new(label).size(11.).color(c.muted))
                                             .frame(false),
                                     )
                                     .clicked()
                             {
                                 ui.ctx().copy_text(turn.assistant.clone());
-                                copied_row = Some((i, Instant::now()));
+                                copied = Some((i, Instant::now()));
                                 ui.ctx().request_repaint_after(Duration::from_secs(2));
                             }
                         });
                     });
-                    if turn.assistant.is_empty() {
-                        ui.label(
-                            RichText::new(self.t("No reply recorded", "没有已保存的回复"))
-                                .color(c.muted),
-                        );
-                    } else {
-                        ui.add(
-                            Label::new(RichText::new(&turn.assistant).size(16.))
-                                .wrap()
-                                .selectable(true),
-                        );
+                    ui.add_space(10.);
+                    let answer = ui
+                        .scope(|ui| {
+                            ui.set_max_width(ui.available_width() * 0.86);
+                            if turn.assistant.is_empty() {
+                                ui.label(
+                                    RichText::new(self.t("No reply recorded", "没有已保存的回复"))
+                                        .color(c.muted),
+                                );
+                            } else {
+                                for (n, part) in turn.assistant.split("\n\n").enumerate() {
+                                    if n > 0 {
+                                        ui.add_space(11.);
+                                    }
+                                    paragraph(ui, part, c.text);
+                                }
+                            }
+                        })
+                        .response;
+                    if !needle.is_empty() && turn.assistant.to_lowercase().contains(&needle) {
+                        hits.push(answer.rect)
                     }
-                    ui.add_space(13.);
                 }
+                ui.add_space(22.);
+                self.matches = hits.len();
+                if !hits.is_empty() {
+                    self.match_index %= hits.len();
+                    let r = hits[self.match_index];
+                    ui.painter().rect_stroke(
+                        r.expand(3.),
+                        6.,
+                        Stroke::new(1.5_f32, Color32::from_rgb(185, 136, 60)),
+                        StrokeKind::Outside,
+                    );
+                    if self.scroll_match {
+                        ui.scroll_to_rect(r, Some(Align::Center));
+                    }
+                }
+                self.scroll_match = false;
             });
-        self.copied = copied_row;
+        self.copied = copied;
     }
 }
 
+fn paragraph(ui: &mut Ui, text: &str, color: Color32) {
+    let mut job = egui::text::LayoutJob::simple(
+        text.into(),
+        FontId::proportional(15.),
+        color,
+        ui.available_width(),
+    );
+    if let Some(section) = job.sections.first_mut() {
+        section.format.line_height = Some(25.5);
+    }
+    ui.add(Label::new(job).wrap().selectable(true));
+}
+
+fn chevron(ui: &Ui, pt: Pos2, color: Color32) {
+    ui.painter().add(Shape::line(
+        vec![
+            pt + vec2(-3., -1.5),
+            pt + vec2(0., 1.5),
+            pt + vec2(3., -1.5),
+        ],
+        Stroke::new(1_f32, color),
+    ));
+}
+fn small_button(ui: &mut Ui, s: &str, hint: &str) -> Response {
+    ui.add_sized(
+        [26., 26.],
+        Button::new(RichText::new(s).size(15.)).frame(false),
+    )
+    .on_hover_text(hint)
+}
+
+fn side_label(ui: &mut Ui, text: &str, color: Color32) {
+    let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 28.), Sense::hover());
+    paint_label(ui, r, text, color);
+    res.on_hover_text(text);
+}
+fn paint_label(ui: &Ui, r: Rect, text: &str, color: Color32) {
+    let mut job =
+        egui::text::LayoutJob::simple_singleline(text.into(), FontId::proportional(14.), color);
+    job.wrap.max_width = r.width() - 16.;
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    let galley = ui.painter().layout_job(job);
+    ui.painter().galley(
+        r.left_center() + vec2(8., -galley.size().y * 0.5),
+        galley,
+        color,
+    );
+}
+fn app_symbol(ui: &Ui, p: Pos2, i: usize, color: Color32) {
+    let pen = Stroke::new(1_f32, color);
+    let line = |a: f32, b: f32, x: f32, y: f32| {
+        ui.painter()
+            .line_segment([p + vec2(a, b), p + vec2(x, y)], pen);
+    };
+    ui.painter().rect_stroke(
+        Rect::from_center_size(p, vec2(12., 11.)),
+        1.,
+        pen,
+        StrokeKind::Inside,
+    );
+    match i {
+        0 | 1 => {
+            line(0., -5., 0., 5.);
+            if i == 1 {
+                line(2., -2., 4., -2.);
+                line(2., 1., 4., 1.);
+            }
+        }
+        2 => {
+            line(-5., -2., 5., -2.);
+            line(-3., -7., -3., -4.);
+            line(3., -7., 3., -4.);
+        }
+        3 => {
+            line(-5., -1., 5., -1.);
+            line(-5., 2., 5., 2.);
+            line(0., -1., 0., 5.);
+        }
+        _ => {
+            line(-3., 3., 3., -3.);
+            line(-3., 3., -1., 3.);
+        }
+    }
+}
 fn metadata(session: &Session, zh: bool) -> String {
     let date = session.updated_at.split('T').next().unwrap_or_default();
     let n = session.turns;
@@ -528,25 +933,6 @@ fn pager<T>(ui: &mut Ui, page: &Page<T>, zh: bool) -> Option<usize> {
     jump
 }
 
-fn logo(ui: &mut Ui, c: Theme) {
-    let (rect, _) = ui.allocate_exact_size(vec2(28., 28.), Sense::hover());
-    for (x, y, w, h) in [
-        (0., 2., 17., 6.),
-        (19., 2., 9., 6.),
-        (0., 10., 9., 9.),
-        (11., 10., 6., 6.),
-        (0., 21., 9., 6.),
-        (11., 18., 9., 6.),
-        (22., 18., 6., 6.),
-    ] {
-        ui.painter().rect_filled(
-            Rect::from_min_size(rect.min + vec2(x, y), vec2(w, h)),
-            1.,
-            c.accent,
-        );
-    }
-}
-
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.draw(ctx);
@@ -556,6 +942,13 @@ impl eframe::App for App {
 impl App {
     fn draw(&mut self, ctx: &Context) {
         self.reader.poll();
+        if !self.sessions_open
+            && let Some(i) = self.keyboard(ctx)
+        {
+            self.find.clear();
+            self.copied = None;
+            self.reader.select(i, 0);
+        }
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::O)) {
             self.pick()
         }
@@ -566,35 +959,93 @@ impl App {
         {
             self.connect(Some(path))
         }
+        if ctx.input_mut(|i| {
+            i.consume_key(Modifiers::COMMAND, Key::F)
+                || i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::K)
+        }) {
+            self.sessions_open = true;
+            self.focus_search = true;
+        }
         let c = self.theme;
-        TopBottomPanel::bottom("status")
+        if !self.collapsed {
+            SidePanel::left("browser")
+                .exact_width(if ctx.content_rect().width() < 900. {
+                    224.
+                } else {
+                    280.
+                })
+                .resizable(false)
+                .frame(Frame::new().fill(c.rail).inner_margin(Margin {
+                    left: 11,
+                    right: 10,
+                    top: 24,
+                    bottom: 5,
+                }))
+                .show(ctx, |ui| self.sidebar(ui));
+        }
+        TopBottomPanel::top("toolbar")
+            .show_separator_line(false)
+            .exact_height(44.)
             .frame(
                 Frame::new()
-                    .fill(c.rail)
-                    .inner_margin(Margin::symmetric(18, 10)),
+                    .fill(c.bar)
+                    .inner_margin(Margin::symmetric(18, 8)),
             )
+            .show(ctx, |ui| {
+                ui.horizontal_centered(|ui| self.toolbar(ui));
+            });
+        TopBottomPanel::bottom("tools")
+            .show_separator_line(false)
+            .frame(Frame::new().fill(c.canvas).inner_margin(Margin {
+                left: 30,
+                right: 30,
+                top: 8,
+                bottom: 16,
+            }))
             .show(ctx, |ui| self.footer(ui));
-        let w = (ctx.content_rect().width() * 0.285).clamp(268., 340.);
-        SidePanel::left("browser")
-            .exact_width(w)
-            .resizable(false)
-            .frame(
-                Frame::new()
-                    .fill(c.rail)
-                    .inner_margin(Margin::symmetric(17, 22)),
-            )
-            .show(ctx, |ui| self.sidebar(ui));
-        let gutter = ((ctx.content_rect().width() - w - 760.) / 2.).clamp(22., 120.) as i8;
         CentralPanel::default()
             .frame(
                 Frame::new()
                     .fill(c.canvas)
-                    .inner_margin(Margin::symmetric(gutter, 26)),
+                    .inner_margin(Margin::symmetric(30, 0)),
             )
-            .show(ctx, |ui| self.messages(ui));
+            .show(ctx, |ui| {
+                if self.reader.sessions.items.is_empty() || self.reader.error.is_some() {
+                    ui.add_space(32.);
+                }
+                self.messages(ui)
+            });
+        if self.help {
+            let mut open = true;
+            Window::new(self.t("Archimedes Reader", "Archimedes 阅读器"))
+                .collapsible(false)
+                .resizable(false)
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    ui.label(self.t(
+                        "This build opens research conversations in read-only mode.",
+                        "此版本以只读模式打开研究会话。",
+                    ));
+                    ui.label(self.t(
+                        "Use the full desktop app for Research Apps and new messages.",
+                        "科研应用和发送消息请使用完整版。",
+                    ));
+                    ui.separator();
+                    ui.label(self.t(
+                        "Ctrl / Cmd + O    Open workspace",
+                        "Ctrl / Cmd + O    打开工作区",
+                    ));
+                    ui.label(self.t(
+                        "Ctrl / Cmd + F    Search sessions",
+                        "Ctrl / Cmd + F    搜索会话",
+                    ));
+                    ui.label(self.t("Alt + ↑ / ↓    Switch sessions", "Alt + ↑ / ↓    切换会话"));
+                    ui.label(self.t("Ctrl / Cmd + R    Reload", "Ctrl / Cmd + R    重新加载"));
+                });
+            self.help = open;
+        }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -639,6 +1090,7 @@ mod tests {
         assert!(app.reader.turns.items[0].user.contains("抽到"));
         frame(&mut app, &ctx, vec![key(Key::F, Modifiers::COMMAND)]);
         frame(&mut app, &ctx, vec![Event::Text("runs paired".to_owned())]);
+        assert!(app.sessions_open);
         assert_eq!(app.reader.filter, "runs paired");
         app.search_due = Some(Instant::now());
         frame(&mut app, &ctx, vec![]);

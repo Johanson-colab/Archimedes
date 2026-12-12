@@ -37,7 +37,6 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
-            fonts::install(&cc.egui_ctx);
             let dark = dark.unwrap_or_else(|| cc.egui_ctx.style().visuals.dark_mode);
             Ok(Box::new(view::App::new(
                 cc.egui_ctx.clone(),

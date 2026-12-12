@@ -13,6 +13,7 @@ pub struct Store {
 pub struct Workspace {
     pub id: String,
     pub project: String,
+    pub project_id: String,
     pub name: String,
 }
 
@@ -32,7 +33,7 @@ pub struct Turn {
 }
 
 const WORKSPACES: &str = "
-    SELECT w.id, coalesce(p.name, ''), coalesce(w.name, '')
+    SELECT w.id, coalesce(p.name, ''), coalesce(w.name, ''), p.id
     FROM project_workspaces w
     JOIN research_projects p ON p.id = w.project_id
     JOIN project_members m ON m.project_id = p.id
@@ -117,6 +118,7 @@ impl Store {
             Ok(Workspace {
                 id: row.get(0)?,
                 project: row.get(1)?,
+                project_id: row.get(3)?,
                 name: row.get(2)?,
             })
         })

@@ -16,26 +16,30 @@ cargo run --locked --release
 cargo run --locked --release -- --zh --dark "/path/to/workspace"
 ```
 
-No argument opens an in-memory sample. Use **Open folder** or drop a folder
+No argument opens an in-memory sample. Use **Open workspace** or drop a folder
 on the window to open the parent of `.archimedes/archimedes.db`. Use
-**Sample** to return to the example. On Linux, use an X11 or Wayland desktop
+the sample button in the toolbar to return to the example. On Linux, use an X11 or Wayland desktop
 with OpenGL and a desktop file portal. Install Noto Sans CJK for Chinese text
 if your system has no supported fallback font.
 
 | Control | Action |
 | --- | --- |
 | Cmd/Ctrl+O | Choose a workspace folder |
-| Cmd/Ctrl+F | Focus the title search |
+| Cmd/Ctrl+F or Cmd/Ctrl+Shift+K | Open and focus the title search |
 | Alt+Up or Alt+Down | Select the previous or next session on the page |
 | Cmd/Ctrl+R | Reopen the current folder from the first workspace |
 | --zh | Start with Chinese controls |
 | --light or --dark | Override the initial system appearance |
 
-Select a project and workspace from the dropdown. Active and archived
+Select a workspace below its project in the sidebar or from the current project's dropdown. Open the session title in the top bar to switch sessions. Active and archived
 sessions are separate. The search matches all title terms in any order
 across the selected workspace before pagination, including sessions beyond
 the 120 most recent entries. Each page holds 50 sessions or conversation
 turns. Choose **Copy reply** to copy one stored answer as plain text.
+The bottom field finds messages on the visible page, with previous and
+next controls. The Research Apps labels retain their place in the sidebar
+but are inactive in this reader. The question mark in the toolbar lists
+keyboard shortcuts.
 
 ## Local data
 
@@ -69,5 +73,6 @@ The tests use temporary databases and the sample. They exercise membership,
 private threads, a closed WAL database, mixed-language title matching,
 pagination, stale responses, and keyboard input in an offscreen egui frame.
 Run the sample on each target desktop to check fonts, window management,
-OpenGL and file dialogs. A successful cross-build alone does not exercise
+OpenGL and file dialogs. The application bundles two Geist faces. Include [the font license](fonts/OFL.txt)
+when distributing a build. A successful cross-build alone does not exercise
 these features.

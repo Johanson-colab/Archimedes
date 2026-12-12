@@ -32,7 +32,7 @@ const FILES: &[(&str, u32)] = &[
     ("truetype/nanum/NanumGothic.ttf", 0),
 ];
 
-fn load() -> Vec<(Vec<u8>, u32)> {
+fn font_root() -> PathBuf {
     #[cfg(target_os = "macos")]
     let root = PathBuf::from("/System/Library/Fonts");
     #[cfg(target_os = "windows")]
@@ -41,6 +41,11 @@ fn load() -> Vec<(Vec<u8>, u32)> {
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     let root = PathBuf::from("/usr/share/fonts");
 
+    root
+}
+
+fn load() -> Vec<(Vec<u8>, u32)> {
+    let root = font_root();
     let mut missing = vec!['汉', '語', 'あ', '한'];
     let mut fonts = Vec::new();
     for &(file, index) in FILES {
@@ -62,6 +67,14 @@ fn load() -> Vec<(Vec<u8>, u32)> {
     fonts
 }
 
+fn named(name: &'static str) -> egui::FontFamily {
+    egui::FontFamily::Name(name.into())
+}
+
+pub fn strong(size: f32) -> egui::FontId {
+    egui::FontId::new(size, named("strong"))
+}
+
 pub fn install(ctx: &egui::Context) {
     // Borrow system font bytes so egui need not clone whole collections when it builds its atlas.
     static FONTS: OnceLock<Vec<(Vec<u8>, u32)>> = OnceLock::new();
@@ -72,8 +85,29 @@ pub fn install(ctx: &egui::Context) {
         let key = format!("cjk-{i}");
         defs.font_data.insert(key.clone(), face.into());
         for family in defs.families.values_mut() {
-            family.push(key.clone());
+            family.insert((1 + i).min(family.len()), key.clone());
         }
     }
+    for (name, bytes) in [
+        (
+            "Geist",
+            include_bytes!("../fonts/Geist-Regular.ttf").as_slice(),
+        ),
+        (
+            "Geist SemiBold",
+            include_bytes!("../fonts/Geist-SemiBold.ttf").as_slice(),
+        ),
+    ] {
+        defs.font_data
+            .insert(name.into(), egui::FontData::from_static(bytes).into());
+    }
+    let regular = defs
+        .families
+        .entry(egui::FontFamily::Proportional)
+        .or_default();
+    regular.insert(0, "Geist".into());
+    let mut heading = regular.clone();
+    heading.insert(0, "Geist SemiBold".into());
+    defs.families.insert(named("strong"), heading);
     ctx.set_fonts(defs);
 }
