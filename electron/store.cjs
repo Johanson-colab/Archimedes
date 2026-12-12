@@ -714,6 +714,7 @@ function schema(db) {
     CREATE INDEX IF NOT EXISTS idx_reproduction_runs_reproduction ON reproduction_runs(reproduction_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_reproduction_attempts_run ON reproduction_attempts(run_id, attempt_no);
     CREATE INDEX IF NOT EXISTS idx_research_threads_updated ON research_threads(updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_agent_actions_task_status ON agent_actions(task_id, status);
     CREATE INDEX IF NOT EXISTS idx_research_turns_thread ON research_turns(thread_id, created_at ASC);
     CREATE INDEX IF NOT EXISTS idx_research_events_turn ON research_events(turn_id, sequence ASC);
     CREATE INDEX IF NOT EXISTS idx_research_artifacts_thread ON research_artifacts(thread_id, updated_at DESC);
@@ -2894,25 +2895,26 @@ function deleteResearchProject(id) {
 function listResearchThreads({ archived = false, projectId = null, workspaceId = null } = {}) {
   const db = requireDatabase();
   return db.prepare(`
-    SELECT research_threads.*,
-      COUNT(research_turns.id) AS turn_count,
-      COALESCE(MAX(research_turns.created_at), research_threads.created_at) AS last_turn_at,
-      (SELECT COUNT(*) FROM agent_actions
-        JOIN research_turns pending_turn ON pending_turn.task_id = agent_actions.task_id
-        WHERE pending_turn.thread_id = research_threads.id AND agent_actions.status = 'pending') AS pending_actions
-    FROM research_threads
-    LEFT JOIN research_turns ON research_turns.thread_id = research_threads.id
-    LEFT JOIN paper_chat_threads ON paper_chat_threads.thread_id = research_threads.id
-    WHERE CASE WHEN ? = 1 THEN research_threads.archived_at IS NOT NULL ELSE research_threads.archived_at IS NULL END
-      AND (? IS NULL OR research_threads.project_id = ?)
-      AND (? IS NULL OR research_threads.workspace_id = ?)
-      AND paper_chat_threads.thread_id IS NULL
-      AND COALESCE(research_threads.kind, 'research') = 'research'
-      AND EXISTS (SELECT 1 FROM project_members WHERE project_members.project_id = research_threads.project_id AND project_members.user_id = ?)
-      AND (research_threads.visibility = 'project' OR research_threads.owner_id = ?)
-    GROUP BY research_threads.id
-    ORDER BY research_threads.updated_at DESC
-    LIMIT 120
+    WITH recent AS (
+      SELECT t.* FROM research_threads t
+      WHERE CASE WHEN ? = 1 THEN t.archived_at IS NOT NULL ELSE t.archived_at IS NULL END
+        AND (? IS NULL OR t.project_id = ?)
+        AND (? IS NULL OR t.workspace_id = ?)
+        AND NOT EXISTS (SELECT 1 FROM paper_chat_threads WHERE thread_id = t.id)
+        AND COALESCE(t.kind, 'research') = 'research'
+        AND EXISTS (SELECT 1 FROM project_members WHERE project_id = t.project_id AND user_id = ?)
+        AND (t.visibility = 'project' OR t.owner_id = ?)
+      ORDER BY t.updated_at DESC, t.id
+      LIMIT 120
+    )
+    SELECT recent.*,
+      (SELECT COUNT(*) FROM research_turns WHERE thread_id = recent.id) AS turn_count,
+      COALESCE((SELECT MAX(created_at) FROM research_turns WHERE thread_id = recent.id), recent.created_at) AS last_turn_at,
+      (SELECT COUNT(*) FROM research_turns turn
+        JOIN agent_actions action ON action.task_id = turn.task_id
+        WHERE turn.thread_id = recent.id AND action.status = 'pending') AS pending_actions
+    FROM recent
+    ORDER BY recent.updated_at DESC, recent.id
   `).all(archived ? 1 : 0, projectId, projectId, workspaceId, workspaceId, localIdentity.userId, localIdentity.userId);
 }
 
