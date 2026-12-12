@@ -25,6 +25,30 @@ test("retains official conference provenance and presentation when saving and re
   }
 });
 
+test("listing a library returns the same personal state and citations as individual reads in constant queries", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-list-papers-"));
+  const idle = fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-list-idle-"));
+  try {
+    store.openWorkspace(root);
+    const library = store.createLibrary({ name: "Reading list" });
+    const add = title => store.addPaper(library.id, { title, authors: ["A. Author"], source: "test" });
+    const first = add("A retrieval baseline");
+    const second = add("A retrieval survey");
+    store.updatePaper(second.id, { starred: true, reading_status: "reading", notes: "Read appendix", tags: ["methods"] });
+    store.setPaperBibliography(second.id, { citekey: "Survey2026", entryType: "inproceedings" });
+    const expected = [store.getPaper(second.id), store.getPaper(first.id)];
+    const prepare = t.mock.method(require("node:sqlite").DatabaseSync.prototype, "prepare");
+    assert.deepEqual(store.listPapers(library.id, "baseline"), [expected[1]]);
+    const singleCount = prepare.mock.callCount();
+    prepare.mock.resetCalls();
+    assert.deepEqual(store.listPapers(library.id), expected);
+    assert.equal(prepare.mock.callCount(), singleCount);
+  } finally {
+    store.openWorkspace(idle);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("finds phrases across PDF whitespace, soft hyphens, and a line-ending hyphen", () => {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-reader-find-"));
   try {

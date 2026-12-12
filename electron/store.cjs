@@ -714,6 +714,7 @@ function schema(db) {
     CREATE INDEX IF NOT EXISTS idx_reproduction_runs_reproduction ON reproduction_runs(reproduction_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_reproduction_attempts_run ON reproduction_attempts(run_id, attempt_no);
     CREATE INDEX IF NOT EXISTS idx_research_threads_updated ON research_threads(updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_agent_actions_task_status ON agent_actions(task_id, status);
     CREATE INDEX IF NOT EXISTS idx_research_turns_thread ON research_turns(thread_id, created_at ASC);
     CREATE INDEX IF NOT EXISTS idx_research_events_turn ON research_events(turn_id, sequence ASC);
     CREATE INDEX IF NOT EXISTS idx_research_artifacts_thread ON research_artifacts(thread_id, updated_at DESC);
@@ -1440,9 +1441,7 @@ function paperUserState(paperId, userId = localIdentity.userId) {
   return row || null;
 }
 
-function hydratePaper(row) {
-  const state = paperUserState(row.id);
-  const bibliography = bibliographyRecords.bibliography(requireDatabase(), row.id);
+function hydratePaper(row, state = paperUserState(row.id), bibliography = bibliographyRecords.bibliography(requireDatabase(), row.id)) {
   return {
     ...row,
     authors: JSON.parse(row.authors_json || "[]"),
@@ -1564,13 +1563,22 @@ function listPapers(libraryId, query = "") {
   if (!canAccessProject(library.project_id, "viewer")) throw new Error("You do not have access to this library.");
   const pattern = `%${query.trim().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
   return db.prepare(`
-    SELECT papers.* FROM papers
+    SELECT papers.*, paper_user_state.reading_status AS user_status,
+      paper_user_state.starred AS user_starred, paper_user_state.notes AS user_notes,
+      paper_user_state.tags_json AS user_tags, paper_user_state.updated_at AS user_updated,
+      paper_bibliography.citekey, paper_bibliography.entry_type
+    FROM papers
     INNER JOIN library_papers ON library_papers.paper_id = papers.id
     LEFT JOIN paper_user_state ON paper_user_state.paper_id = papers.id AND paper_user_state.user_id = ?
+    LEFT JOIN paper_bibliography ON paper_bibliography.paper_id = papers.id
     WHERE library_papers.library_id = ?
       AND (? = '' OR papers.title LIKE ? ESCAPE '\\' OR papers.abstract LIKE ? ESCAPE '\\' OR papers.authors_json LIKE ? ESCAPE '\\' OR papers.venue LIKE ? ESCAPE '\\')
     ORDER BY COALESCE(paper_user_state.starred, papers.starred) DESC, papers.year DESC, library_papers.added_at DESC
-  `).all(localIdentity.userId, libraryId, query.trim(), pattern, pattern, pattern, pattern).map(hydratePaper);
+  `).all(localIdentity.userId, libraryId, query.trim(), pattern, pattern, pattern, pattern).map(({
+    user_status, user_starred, user_notes, user_tags, user_updated, citekey, entry_type, ...paper
+  }) => hydratePaper(paper, {
+    reading_status: user_status, starred: user_starred, notes: user_notes, tags_json: user_tags, updated_at: user_updated,
+  }, { citekey: citekey || "", entryType: entry_type || "article" }));
 }
 
 function getPaper(id) {
@@ -2894,25 +2902,26 @@ function deleteResearchProject(id) {
 function listResearchThreads({ archived = false, projectId = null, workspaceId = null } = {}) {
   const db = requireDatabase();
   return db.prepare(`
-    SELECT research_threads.*,
-      COUNT(research_turns.id) AS turn_count,
-      COALESCE(MAX(research_turns.created_at), research_threads.created_at) AS last_turn_at,
-      (SELECT COUNT(*) FROM agent_actions
-        JOIN research_turns pending_turn ON pending_turn.task_id = agent_actions.task_id
-        WHERE pending_turn.thread_id = research_threads.id AND agent_actions.status = 'pending') AS pending_actions
-    FROM research_threads
-    LEFT JOIN research_turns ON research_turns.thread_id = research_threads.id
-    LEFT JOIN paper_chat_threads ON paper_chat_threads.thread_id = research_threads.id
-    WHERE CASE WHEN ? = 1 THEN research_threads.archived_at IS NOT NULL ELSE research_threads.archived_at IS NULL END
-      AND (? IS NULL OR research_threads.project_id = ?)
-      AND (? IS NULL OR research_threads.workspace_id = ?)
-      AND paper_chat_threads.thread_id IS NULL
-      AND COALESCE(research_threads.kind, 'research') = 'research'
-      AND EXISTS (SELECT 1 FROM project_members WHERE project_members.project_id = research_threads.project_id AND project_members.user_id = ?)
-      AND (research_threads.visibility = 'project' OR research_threads.owner_id = ?)
-    GROUP BY research_threads.id
-    ORDER BY research_threads.updated_at DESC
-    LIMIT 120
+    WITH recent AS (
+      SELECT t.* FROM research_threads t
+      WHERE CASE WHEN ? = 1 THEN t.archived_at IS NOT NULL ELSE t.archived_at IS NULL END
+        AND (? IS NULL OR t.project_id = ?)
+        AND (? IS NULL OR t.workspace_id = ?)
+        AND NOT EXISTS (SELECT 1 FROM paper_chat_threads WHERE thread_id = t.id)
+        AND COALESCE(t.kind, 'research') = 'research'
+        AND EXISTS (SELECT 1 FROM project_members WHERE project_id = t.project_id AND user_id = ?)
+        AND (t.visibility = 'project' OR t.owner_id = ?)
+      ORDER BY t.updated_at DESC, t.id
+      LIMIT 120
+    )
+    SELECT recent.*,
+      (SELECT COUNT(*) FROM research_turns WHERE thread_id = recent.id) AS turn_count,
+      COALESCE((SELECT MAX(created_at) FROM research_turns WHERE thread_id = recent.id), recent.created_at) AS last_turn_at,
+      (SELECT COUNT(*) FROM research_turns turn
+        JOIN agent_actions action ON action.task_id = turn.task_id
+        WHERE turn.thread_id = recent.id AND action.status = 'pending') AS pending_actions
+    FROM recent
+    ORDER BY recent.updated_at DESC, recent.id
   `).all(archived ? 1 : 0, projectId, projectId, workspaceId, workspaceId, localIdentity.userId, localIdentity.userId);
 }
 
@@ -3411,7 +3420,28 @@ function setResearchNodeStatus({ nodeId, status, reason = "", createdBy = localI
   return getResearchNode(nodeId);
 }
 
-function hydrateExperimentRun(row) {
+function experimentEvidenceByRun(db, runIds) {
+  const byRun = new Map();
+  if (!runIds.length) return byRun;
+  // Bind the scoped IDs as one value so long histories cannot exceed SQLite's parameter limit.
+  const entries = db.prepare(`
+    SELECT run_id, id, turn_id, metrics_json, artifacts_json, created_at
+    FROM experiment_evidence
+    WHERE run_id IN (SELECT value FROM json_each(?))
+    ORDER BY run_id, created_at, rowid
+  `).iterate(JSON.stringify(runIds));
+  for (const entry of entries) {
+    const evidence = byRun.get(entry.run_id) || [];
+    evidence.push({
+      id: entry.id, turn_id: entry.turn_id, metrics: JSON.parse(entry.metrics_json),
+      artifacts: JSON.parse(entry.artifacts_json), created_at: entry.created_at,
+    });
+    byRun.set(entry.run_id, evidence);
+  }
+  return byRun;
+}
+
+function hydrateExperimentRun(row, evidence = []) {
   if (!row) return null;
   let metrics = {};
   try {
@@ -3433,9 +3463,7 @@ function hydrateExperimentRun(row) {
     pid: row.pid == null ? null : Number(row.pid),
     exit_code: row.exit_code == null ? null : row.exit_code,
     metrics,
-    evidence: requireDatabase().prepare("SELECT id, turn_id, metrics_json, artifacts_json, created_at FROM experiment_evidence WHERE run_id = ? ORDER BY created_at ASC, rowid ASC").all(row.id).map((entry) => ({
-      id: entry.id, turn_id: entry.turn_id, metrics: JSON.parse(entry.metrics_json), artifacts: JSON.parse(entry.artifacts_json), created_at: entry.created_at,
-    })),
+    evidence,
     provenance: (() => {
       try { return JSON.parse(row.provenance_json || "{}"); } catch { return {}; }
     })(),
@@ -3474,7 +3502,7 @@ function getExperimentRun(id) {
   const row = db.prepare("SELECT * FROM experiment_runs WHERE id = ?").get(id);
   if (!row) return null;
   if (!canAccessProject(row.project_id, "viewer")) throw new Error("You do not have access to this experiment run.");
-  return hydrateExperimentRun(row);
+  return hydrateExperimentRun(row, experimentEvidenceByRun(db, [id]).get(id));
 }
 
 function listExperimentRuns({ projectId = null, threadId = null, nodeId = null } = {}) {
@@ -3490,9 +3518,10 @@ function listExperimentRuns({ projectId = null, threadId = null, nodeId = null }
     clauses.push("node_id = ?");
     params.push(scope.nodeId);
   }
-  return db.prepare(`SELECT * FROM experiment_runs WHERE ${clauses.join(" AND ")} ORDER BY created_at ASC, rowid ASC`)
-    .all(...params)
-    .map(hydrateExperimentRun);
+  const rows = db.prepare(`SELECT * FROM experiment_runs WHERE ${clauses.join(" AND ")} ORDER BY created_at ASC, rowid ASC`)
+    .all(...params);
+  const evidence = experimentEvidenceByRun(db, rows.map(row => row.id));
+  return rows.map(row => hydrateExperimentRun(row, evidence.get(row.id)));
 }
 
 function createExperimentRun({
@@ -3883,15 +3912,19 @@ function listProjectThreadsForSync(projectId) {
   return db.prepare("SELECT * FROM research_threads WHERE project_id = ? ORDER BY created_at ASC").all(projectId);
 }
 
-function listResearchThreadEvents(threadId) {
-  const db = requireDatabase();
+function researchThreadEventRows(db, threadId) {
+  // Start with this thread's indexed turns, then read each turn's events in sequence.
   return db.prepare(`
     SELECT e.id, e.turn_id, e.sequence, e.type, e.payload_json, e.created_at
-    FROM research_events e
-    JOIN research_turns t ON t.id = e.turn_id
-    WHERE e.thread_id = ?
+    FROM research_turns t
+    JOIN research_events e ON e.turn_id = t.id AND e.thread_id = t.thread_id
+    WHERE t.thread_id = ?
     ORDER BY t.created_at ASC, t.rowid ASC, e.sequence ASC
-  `).all(threadId).map((event, index) => ({ ...event, ordinal: index + 1 }));
+  `).all(threadId);
+}
+
+function listResearchThreadEvents(threadId) {
+  return researchThreadEventRows(requireDatabase(), threadId).map((event, index) => ({ ...event, ordinal: index + 1 }));
 }
 
 function listProjectComments(projectId, { resourceType = "", resourceId = "" } = {}) {
@@ -3996,9 +4029,10 @@ function getResearchThread(id) {
   }
   const sourcesByTurn = new Map();
   const sourceEvents = db.prepare(`
-    SELECT turn_id, type, payload_json FROM research_events
-    WHERE thread_id = ? AND type IN ('source_evidence', 'tool_result')
-    ORDER BY CASE WHEN type = 'source_evidence' THEN 0 ELSE 1 END, created_at ASC, sequence ASC
+    SELECT e.turn_id, e.type, e.payload_json FROM research_turns t
+    JOIN research_events e ON e.turn_id = t.id AND e.thread_id = t.thread_id
+    WHERE t.thread_id = ? AND e.type IN ('source_evidence', 'tool_result')
+    ORDER BY CASE WHEN e.type = 'source_evidence' THEN 0 ELSE 1 END, e.created_at ASC, e.sequence ASC
   `).all(id);
   for (const event of sourceEvents) {
     try {
@@ -4034,13 +4068,7 @@ function getResearchThread(id) {
       }
     } catch { /* Tool errors and older event formats do not contain source records. */ }
   }
-  const events = db.prepare(`
-    SELECT e.id, e.turn_id, e.sequence, e.type, e.payload_json, e.created_at
-    FROM research_events e
-    JOIN research_turns t ON t.id = e.turn_id
-    WHERE e.thread_id = ?
-    ORDER BY t.created_at ASC, t.rowid ASC, e.sequence ASC
-  `).all(id).map((event, index) => {
+  const events = researchThreadEventRows(db, id).map((event, index) => {
     let payload;
     try {
       payload = JSON.parse(event.payload_json);

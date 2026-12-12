@@ -87,3 +87,58 @@ test("context picker, filters and model catalog expose correct roles", () => {
   assert.match(model, /aria-activedescendant/);
   assert.match(model, /role="option"/);
 });
+
+test("Escape cancels IME composition before closing a menu and returning focus", async t => {
+  const { JSDOM } = require("jsdom");
+  const dom = new JSDOM('<button>Search</button><main></main>', { pretendToBeVisual: true });
+  const globals = {
+    window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true,
+    requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window),
+    cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
+    ResizeObserver: class { observe() {} disconnect() {} },
+  };
+  Object.assign(globalThis, globals);
+  t.after(() => {
+    dom.window.close();
+    for (const key of Object.keys(globals)) delete globalThis[key];
+  });
+
+  const React = require("react");
+  const { createRoot } = require("react-dom/client");
+  const { transformWithOxc } = await import("vite");
+  const source = menuSource.replace(/^import[\s\S]*?from\s+"[^"]+";\r?\n/gm, "").replace(/export function/g, "function");
+  const { code } = await transformWithOxc(source, "Menu.tsx", { jsx: { runtime: "classic" } });
+  const scope = { React, ...React, createPortal: require("react-dom").createPortal };
+  const MenuSurface = new Function(...Object.keys(scope), `${code.replace(/^export \{\};?$/gm, "")}\nreturn MenuSurface;`)(...Object.values(scope));
+  const root = createRoot(document.querySelector("main"));
+  const anchorRef = { current: document.querySelector("button") };
+  let closes = 0;
+  function SearchMenu() {
+    const [open, setOpen] = React.useState(true);
+    return React.createElement(MenuSurface, {
+      open, anchorRef, role: "group", ariaLabel: "Search", focus: "none",
+      onClose: () => { closes++; setOpen(false); },
+    }, React.createElement("input", { defaultValue: "论文" }));
+  }
+  try {
+    await React.act(async () => root.render(React.createElement(SearchMenu)));
+    const input = document.querySelector("input");
+    input.focus();
+    const escape = async (isComposing, keyCode) => {
+      const event = new dom.window.KeyboardEvent("keydown", { key: "Escape", isComposing, keyCode, bubbles: true, cancelable: true });
+      await React.act(async () => { input.dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    assert.equal(await escape(true, 27), false);
+    assert.equal(await escape(false, 229), false);
+    assert.equal(closes, 0);
+    assert.equal(document.activeElement, input);
+    assert.equal(input.value, "论文");
+    assert.equal(await escape(false, 27), true);
+    assert.equal(closes, 1);
+    assert.equal(document.querySelector("[data-menu-surface]"), null);
+    assert.equal(document.activeElement, anchorRef.current);
+  } finally {
+    await React.act(async () => root.unmount());
+  }
+});

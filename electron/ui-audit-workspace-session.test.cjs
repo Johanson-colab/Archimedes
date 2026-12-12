@@ -109,6 +109,34 @@ test("the switcher only sees the active workspace and preserves sessions across 
   assert.match(app, /onScrollTop=\{\(top\) => conversationScrollPositionsRef\.current\.set/);
 });
 
+test("Ctrl/Cmd+Shift+K opens sessions alone while Ctrl/Cmd+K toggles the palette", () => {
+  const { stripTypeScriptTypes } = require("node:module");
+  const workbench = app.slice(app.indexOf("const handleWorkbenchShortcut ="), app.indexOf('window.addEventListener("keydown", handleWorkbenchShortcut)'));
+  const sessions = app.slice(app.indexOf("function isTypingTarget("), app.indexOf('window.addEventListener("keydown", handleSessionShortcut)'));
+  const shortcuts = new Function("setPaletteOpen", "setSessionSwitcherSignal",
+    stripTypeScriptTypes(workbench + sessions) + "\nreturn [handleWorkbenchShortcut, handleSessionShortcut];");
+
+  for (const modifier of ["ctrlKey", "metaKey"]) {
+    let paletteOpen = false, sessionsOpen = false;
+    const handlers = shortcuts(
+      update => { paletteOpen = typeof update === "function" ? update(paletteOpen) : update; },
+      signal => { sessionsOpen = signal.open; },
+    );
+    function press(shiftKey) {
+      const event = new Event("keydown", { cancelable: true });
+      Object.assign(event, { key: shiftKey ? "K" : "k", [modifier]: true, shiftKey });
+      for (const handle of handlers) handle(event);
+      assert.equal(event.defaultPrevented, true);
+      return [paletteOpen, sessionsOpen];
+    }
+    assert.deepEqual(press(true), [false, true]);
+    assert.deepEqual(press(false), [true, false]);
+    assert.deepEqual(press(false), [false, false]);
+    assert.deepEqual(press(false), [true, false]);
+    assert.deepEqual(press(true), [false, true]);
+  }
+});
+
 test("workspace switching and isolated workspace creation are wired in the renderer", () => {
   assert.match(app, /async function selectWorkspace/);
   assert.match(app, /function openWorkspaceCreator/);
@@ -204,4 +232,19 @@ test("workspace and session strings are translated", () => {
   ]) {
     assert.match(i18n, new RegExp(`"${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`), `missing ${key}`);
   }
+});
+
+test("session search keeps ownership, pinned order and archived order across multiple terms", async t => {
+  const { createServer } = await import("vite");
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, watch: null }, logLevel: "silent" });
+  t.after(() => server.close());
+  const { sessionResults } = await server.ssrLoadModule("/src/SessionSwitcher.tsx");
+  const mine = { title: "Retrieval budget 4k", owner_id: "a" };
+  const shared = { title: "8k retrieval budget", pinned: 1, owner_id: "b" };
+  const rows = [mine, shared, { title: "Other budget", owner_id: "a" }];
+  const find = filter => sessionResults(rows, filter, "a", " BUDGET  retri ");
+  assert.deepEqual(find("all"), { pinned: [shared], rest: [mine] });
+  assert.deepEqual(find("mine"), { pinned: [], rest: [mine] });
+  assert.deepEqual(find("shared"), { pinned: [shared], rest: [] });
+  assert.deepEqual(find("archived"), { pinned: [], rest: [mine, shared] });
 });
