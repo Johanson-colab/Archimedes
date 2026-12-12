@@ -3411,7 +3411,28 @@ function setResearchNodeStatus({ nodeId, status, reason = "", createdBy = localI
   return getResearchNode(nodeId);
 }
 
-function hydrateExperimentRun(row) {
+function experimentEvidenceByRun(db, runIds) {
+  const byRun = new Map();
+  if (!runIds.length) return byRun;
+  // Bind the scoped IDs as one value so long histories cannot exceed SQLite's parameter limit.
+  const entries = db.prepare(`
+    SELECT run_id, id, turn_id, metrics_json, artifacts_json, created_at
+    FROM experiment_evidence
+    WHERE run_id IN (SELECT value FROM json_each(?))
+    ORDER BY run_id, created_at, rowid
+  `).iterate(JSON.stringify(runIds));
+  for (const entry of entries) {
+    const evidence = byRun.get(entry.run_id) || [];
+    evidence.push({
+      id: entry.id, turn_id: entry.turn_id, metrics: JSON.parse(entry.metrics_json),
+      artifacts: JSON.parse(entry.artifacts_json), created_at: entry.created_at,
+    });
+    byRun.set(entry.run_id, evidence);
+  }
+  return byRun;
+}
+
+function hydrateExperimentRun(row, evidence = []) {
   if (!row) return null;
   let metrics = {};
   try {
@@ -3433,9 +3454,7 @@ function hydrateExperimentRun(row) {
     pid: row.pid == null ? null : Number(row.pid),
     exit_code: row.exit_code == null ? null : row.exit_code,
     metrics,
-    evidence: requireDatabase().prepare("SELECT id, turn_id, metrics_json, artifacts_json, created_at FROM experiment_evidence WHERE run_id = ? ORDER BY created_at ASC, rowid ASC").all(row.id).map((entry) => ({
-      id: entry.id, turn_id: entry.turn_id, metrics: JSON.parse(entry.metrics_json), artifacts: JSON.parse(entry.artifacts_json), created_at: entry.created_at,
-    })),
+    evidence,
     provenance: (() => {
       try { return JSON.parse(row.provenance_json || "{}"); } catch { return {}; }
     })(),
@@ -3474,7 +3493,7 @@ function getExperimentRun(id) {
   const row = db.prepare("SELECT * FROM experiment_runs WHERE id = ?").get(id);
   if (!row) return null;
   if (!canAccessProject(row.project_id, "viewer")) throw new Error("You do not have access to this experiment run.");
-  return hydrateExperimentRun(row);
+  return hydrateExperimentRun(row, experimentEvidenceByRun(db, [id]).get(id));
 }
 
 function listExperimentRuns({ projectId = null, threadId = null, nodeId = null } = {}) {
@@ -3490,9 +3509,10 @@ function listExperimentRuns({ projectId = null, threadId = null, nodeId = null }
     clauses.push("node_id = ?");
     params.push(scope.nodeId);
   }
-  return db.prepare(`SELECT * FROM experiment_runs WHERE ${clauses.join(" AND ")} ORDER BY created_at ASC, rowid ASC`)
-    .all(...params)
-    .map(hydrateExperimentRun);
+  const rows = db.prepare(`SELECT * FROM experiment_runs WHERE ${clauses.join(" AND ")} ORDER BY created_at ASC, rowid ASC`)
+    .all(...params);
+  const evidence = experimentEvidenceByRun(db, rows.map(row => row.id));
+  return rows.map(row => hydrateExperimentRun(row, evidence.get(row.id)));
 }
 
 function createExperimentRun({
