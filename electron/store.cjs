@@ -3883,15 +3883,19 @@ function listProjectThreadsForSync(projectId) {
   return db.prepare("SELECT * FROM research_threads WHERE project_id = ? ORDER BY created_at ASC").all(projectId);
 }
 
-function listResearchThreadEvents(threadId) {
-  const db = requireDatabase();
+function researchThreadEventRows(db, threadId) {
+  // Start with this thread's indexed turns, then read each turn's events in sequence.
   return db.prepare(`
     SELECT e.id, e.turn_id, e.sequence, e.type, e.payload_json, e.created_at
-    FROM research_events e
-    JOIN research_turns t ON t.id = e.turn_id
-    WHERE e.thread_id = ?
+    FROM research_turns t
+    JOIN research_events e ON e.turn_id = t.id AND e.thread_id = t.thread_id
+    WHERE t.thread_id = ?
     ORDER BY t.created_at ASC, t.rowid ASC, e.sequence ASC
-  `).all(threadId).map((event, index) => ({ ...event, ordinal: index + 1 }));
+  `).all(threadId);
+}
+
+function listResearchThreadEvents(threadId) {
+  return researchThreadEventRows(requireDatabase(), threadId).map((event, index) => ({ ...event, ordinal: index + 1 }));
 }
 
 function listProjectComments(projectId, { resourceType = "", resourceId = "" } = {}) {
@@ -3996,9 +4000,10 @@ function getResearchThread(id) {
   }
   const sourcesByTurn = new Map();
   const sourceEvents = db.prepare(`
-    SELECT turn_id, type, payload_json FROM research_events
-    WHERE thread_id = ? AND type IN ('source_evidence', 'tool_result')
-    ORDER BY CASE WHEN type = 'source_evidence' THEN 0 ELSE 1 END, created_at ASC, sequence ASC
+    SELECT e.turn_id, e.type, e.payload_json FROM research_turns t
+    JOIN research_events e ON e.turn_id = t.id AND e.thread_id = t.thread_id
+    WHERE t.thread_id = ? AND e.type IN ('source_evidence', 'tool_result')
+    ORDER BY CASE WHEN e.type = 'source_evidence' THEN 0 ELSE 1 END, e.created_at ASC, e.sequence ASC
   `).all(id);
   for (const event of sourceEvents) {
     try {
@@ -4034,13 +4039,7 @@ function getResearchThread(id) {
       }
     } catch { /* Tool errors and older event formats do not contain source records. */ }
   }
-  const events = db.prepare(`
-    SELECT e.id, e.turn_id, e.sequence, e.type, e.payload_json, e.created_at
-    FROM research_events e
-    JOIN research_turns t ON t.id = e.turn_id
-    WHERE e.thread_id = ?
-    ORDER BY t.created_at ASC, t.rowid ASC, e.sequence ASC
-  `).all(id).map((event, index) => {
+  const events = researchThreadEventRows(db, id).map((event, index) => {
     let payload;
     try {
       payload = JSON.parse(event.payload_json);
