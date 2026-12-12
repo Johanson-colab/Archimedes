@@ -117,23 +117,23 @@ test("Ctrl/Cmd+Shift+K opens sessions alone while Ctrl/Cmd+K toggles the palette
     stripTypeScriptTypes(workbench + sessions) + "\nreturn [handleWorkbenchShortcut, handleSessionShortcut];");
 
   for (const modifier of ["ctrlKey", "metaKey"]) {
-    let paletteOpen = false, signal = 0;
+    let paletteOpen = false, sessionsOpen = false;
     const handlers = shortcuts(
       update => { paletteOpen = typeof update === "function" ? update(paletteOpen) : update; },
-      update => { signal = update(signal); },
+      signal => { sessionsOpen = signal.open; },
     );
     function press(shiftKey) {
       const event = new Event("keydown", { cancelable: true });
       Object.assign(event, { key: shiftKey ? "K" : "k", [modifier]: true, shiftKey });
       for (const handle of handlers) handle(event);
       assert.equal(event.defaultPrevented, true);
-      return [paletteOpen, signal];
+      return [paletteOpen, sessionsOpen];
     }
-    assert.deepEqual(press(true), [false, 1]);
-    assert.deepEqual(press(false), [true, 1]);
-    assert.deepEqual(press(false), [false, 1]);
-    assert.deepEqual(press(false), [true, 1]);
-    assert.deepEqual(press(true), [false, 2]);
+    assert.deepEqual(press(true), [false, true]);
+    assert.deepEqual(press(false), [true, false]);
+    assert.deepEqual(press(false), [false, false]);
+    assert.deepEqual(press(false), [true, false]);
+    assert.deepEqual(press(true), [false, true]);
   }
 });
 

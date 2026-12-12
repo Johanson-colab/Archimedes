@@ -40,7 +40,7 @@ type SessionSwitcherProps = {
   onCreateWorkspace: (kind: ProjectWorkspaceKind) => void;
   onRenameWorkspace: (workspace: ProjectWorkspace) => void;
   onDeleteWorkspace: (workspace: ProjectWorkspace) => void;
-  openSignal: number;
+  openSignal: { open: boolean } | null;
 };
 
 const FILTERS: SessionFilter[] = ["all", "mine", "shared", "archived"];
@@ -147,9 +147,9 @@ export default function SessionSwitcher({
   const activeSession = sessions.find((session) => session.id === activeSessionId) ?? null;
 
   useEffect(() => {
-    if (openSignal > 0) {
+    if (openSignal) {
       setWorkspaceOpen(false);
-      setSessionOpen(true);
+      setSessionOpen(openSignal.open);
     }
   }, [openSignal]);
 
