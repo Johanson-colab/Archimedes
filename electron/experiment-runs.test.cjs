@@ -454,3 +454,26 @@ test('managed experiment receives explicitly shared environment variables', asyn
     assert.doesNotMatch(fs.readFileSync(final.log_path, 'utf8'), /synthetic-test-token/);
   });
 });
+
+test("a scoped run list loads ordered evidence once, including runs with none", t => {
+  withWorkspace(({ root, project }) => {
+    const thread = threadFor(project.id);
+    const { experiment } = experimentFor(project.id, thread.id);
+    const options = { root, project, thread, experiment };
+    const runs = Array.from({ length: 3 }, () => {
+      const run = createRun(options);
+      return store.updateExperimentRun({ runId: run.id, status: "succeeded", exitCode: 0 });
+    });
+    for (const [index, score] of [[0, 1], [2, 3], [0, 2]]) {
+      store.addExperimentEvidence({ runId: runs[index].id, metrics: { score }, artifacts: [{ path: String(score) }] });
+    }
+    const other = experimentFor(project.id, thread.id).experiment;
+    createRun({ ...options, experiment: other });
+    const expected = runs.map(run => store.getExperimentRun(run.id));
+    const prepare = t.mock.method(require("node:sqlite").DatabaseSync.prototype, "prepare");
+    const listed = store.listExperimentRuns({ nodeId: experiment.id });
+    assert.deepEqual(listed, expected);
+    assert.deepEqual(listed.map(run => run.evidence.map(entry => entry.metrics.score)), [[1, 2], [], [3]]);
+    assert.equal(prepare.mock.calls.filter(call => /FROM experiment_evidence/i.test(call.arguments[0])).length, 1);
+  });
+});
