@@ -1,0 +1,32 @@
+name: Native reader
+
+on:
+  pull_request:
+    paths:
+      - "native/**"
+      - "electron/assets/app-icon-256.png"
+      - ".github/workflows/native-reader.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  reader:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update
+      - run: cargo +stable fmt --check
+      - run: cargo +stable clippy --all-targets --locked -- -D warnings
+      - run: cargo +stable test --locked
+      - run: cargo +stable build --locked
