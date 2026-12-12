@@ -88,7 +88,14 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
   const selected = useMemo(() => providers.find((item) => item.id === provider) ?? providers.at(-1)!, [provider]);
   const availableModels = useMemo(() => [...new Set([...selected.models, ...catalogModels, model].filter(Boolean))], [catalogModels, model, selected.models]);
   const filteredModels = useMemo(() => availableModels.filter((name) => name.toLowerCase().includes(modelSearch.toLowerCase())), [availableModels, modelSearch]);
-  const activeModel = filteredModels[Math.min(activeModelIndex, Math.max(0, filteredModels.length - 1))] ?? "";
+  const activeIndex = Math.min(activeModelIndex, filteredModels.length - 1);
+  const activeModel = filteredModels[activeIndex];
+  const activeOptionRef = useRef<HTMLButtonElement>(null);
+  const catalogId = `${panelId}-catalog`;
+
+  useEffect(() => {
+    if (modelMenuOpen) activeOptionRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [modelMenuOpen, activeIndex, activeModel]);
 
   useEffect(() => {
     if (!open) return;
@@ -151,7 +158,7 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
   function toggleModelMenu() {
     const next = !modelMenuOpen;
     setModelMenuOpen(next);
-    setActiveModelIndex(0);
+    setActiveModelIndex(Math.max(0, availableModels.indexOf(model)));
     if (next) {
       setModelSearch("");
       void refreshModelCatalog({ quiet: true });
@@ -167,12 +174,16 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
   }
 
   function onModelInputKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+      event.stopPropagation();
+      return;
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (!modelMenuOpen) {
         setModelMenuOpen(true);
         setModelSearch("");
-        setActiveModelIndex(0);
+        setActiveModelIndex(Math.max(0, availableModels.indexOf(model)));
         void refreshModelCatalog({ quiet: true });
         return;
       }
@@ -281,8 +292,8 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
                 aria-autocomplete="list"
                 aria-haspopup="listbox"
                 aria-expanded={modelMenuOpen}
-                aria-controls="model-catalog"
-                aria-activedescendant={modelMenuOpen && activeModel ? `model-option-${activeModel.replace(/[^a-zA-Z0-9_-]/g, "-")}` : undefined}
+                aria-controls={catalogId}
+                aria-activedescendant={modelMenuOpen && activeModel ? `${catalogId}-${activeIndex}` : undefined}
                 value={model}
                 onKeyDown={onModelInputKeyDown}
                 onChange={(event) => { setModel(event.target.value); setModelSearch(event.target.value); setModelMenuOpen(true); setActiveModelIndex(0); }}
@@ -290,11 +301,17 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
                 spellCheck={false}
               />
               <button type="button" className="model-catalog-toggle" onClick={toggleModelMenu} title={t("Show available models")} aria-label={t("Show available models")} aria-haspopup="listbox" aria-expanded={modelMenuOpen}><ChevronDown size={16} /></button>
-              <MenuSurface open={modelMenuOpen && (proactiveRole || settingsPage === "api")} onClose={() => { setModelMenuOpen(false); modelInputRef.current?.focus(); }} anchorRef={modelAnchorRef} placement="bottom-start" width="anchor" maxHeight={320} role="listbox" ariaLabel={t("Available models")} id="model-catalog" focus="none" className="model-catalog">
+              <MenuSurface open={modelMenuOpen && (proactiveRole || settingsPage === "api")} onClose={() => { setModelMenuOpen(false); modelInputRef.current?.focus(); }} anchorRef={modelAnchorRef} placement="bottom-start" width="anchor" maxHeight={320} role="listbox" ariaLabel={t("Available models")} id={catalogId} focus="none" className="model-catalog">
                 <div className="model-catalog-header" role="presentation"><span>{catalogModels.length ? t("{count} models · live catalog merged", { count: availableModels.length }) : t("{count} supported models", { count: availableModels.length })}</span><button type="button" onClick={() => void refreshModelCatalog()} disabled={catalogLoading} title={t("Refresh live catalog")}>{catalogLoading ? <LoaderCircle className="spin" size={13} /> : <RefreshCw size={13} />}{t("Refresh")}</button></div>
                 {catalogError && <p className="model-catalog-note" role="presentation">{catalogError} {t("Showing the recommended list below.")}</p>}
                 <div className="model-catalog-list" role="presentation">
-                  {filteredModels.map((name, index) => <button type="button" key={name} id={`model-option-${name.replace(/[^a-zA-Z0-9_-]/g, "-")}`} role="option" aria-selected={name === model} data-menu-item className={name === model ? "menu-item model-option active" : (index === activeModelIndex ? "menu-item model-option active" : "menu-item model-option")} onMouseEnter={() => setActiveModelIndex(index)} onClick={() => chooseModel(name)}><span>{name}</span>{name === model && <Check size={13} />}</button>)}
+                  {filteredModels.map((name, index) => <button
+                    type="button" key={name} id={`${catalogId}-${index}`} role="option" aria-selected={name === model} data-menu-item
+                    ref={index === activeIndex ? activeOptionRef : undefined}
+                    className={index === activeIndex ? "menu-item model-option active" : "menu-item model-option"}
+                    onMouseMove={() => setActiveModelIndex(index)}
+                    onClick={() => chooseModel(name)}
+                  ><span>{name}</span>{name === model && <Check size={13} />}</button>)}
                   {!filteredModels.length && <p className="model-catalog-empty" role="presentation">{t("No matching model. Keep typing to use a custom identifier.")}</p>}
                 </div>
               </MenuSurface>

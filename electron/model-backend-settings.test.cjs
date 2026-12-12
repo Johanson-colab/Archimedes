@@ -163,6 +163,41 @@ test("checking Codex does not activate it; explicit activation and API reset per
   } finally { await cleanup(); }
 });
 
+test("model navigation keeps a single visible keyboard target and leaves composition to the IME", async () => {
+  const cleanup = await mount(bridge({ listProviderModels: async () => ({ models: ["lab/small", "lab-small"] }) }));
+  try {
+    await click("Show available models");
+    const field = document.querySelector(".model-combobox input");
+    const press = async (key, options = {}) => {
+      const event = new dom.window.KeyboardEvent("keydown", { bubbles: true, cancelable: true, key, ...options });
+      await React.act(async () => { field.dispatchEvent(event); });
+      return event;
+    };
+    const selected = () => document.getElementById(field.getAttribute("aria-activedescendant"));
+    const options = [...document.querySelectorAll(".model-option")];
+    assert.equal(new Set(options.map(node => node.id)).size, options.length);
+    assert.equal(selected().textContent, field.value);
+    for (const key of ["ArrowDown", "Enter", "Escape"]) {
+      const event = await press(key, { isComposing: true });
+      assert.equal(event.defaultPrevented, false);
+      assert.equal(field.getAttribute("aria-expanded"), "true");
+      assert.equal(selected().textContent, field.value);
+    }
+    assert.equal((await press("Enter", { keyCode: 229 })).defaultPrevented, false);
+    const index = options.indexOf(selected());
+    const next = options[(index + 1) % options.length];
+    let scrolled = false;
+    next.scrollIntoView = () => { scrolled = true; };
+    await press("ArrowDown");
+    assert.equal(selected(), next);
+    assert.ok(scrolled);
+    assert.equal(document.querySelectorAll(".model-option.active").length, 1);
+    await press("Enter");
+    assert.equal(field.value, next.textContent);
+    assert.equal(field.getAttribute("aria-expanded"), "false");
+  } finally { await cleanup(); }
+});
+
 test("keyboard switching to Harnesses closes the API model picker portal", async () => {
   const cleanup = await mount(bridge());
   try {
