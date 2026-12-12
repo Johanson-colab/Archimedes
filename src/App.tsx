@@ -67,7 +67,6 @@ import JourneyView from "./JourneyView";
 import { defaultJourneySettings, normalizeJourneySettings } from "./journeySettings";
 import TrajectoryView from "./TrajectoryView";
 import TurnRail from "./TurnRail";
-import TerminalPanel from "./TerminalPanel";
 import TerminalSettingsModal from "./TerminalSettingsModal";
 import SettingsModal, { type SettingsSection } from "./SettingsModal";
 import ThreadShareModal from "./ThreadShareModal";
@@ -1258,6 +1257,19 @@ const previewBridge = {
     return () => previewChangeSetListeners.delete(callback);
   },
 };
+
+const TerminalRuntime = lazy(() => import("./TerminalPanel"));
+
+function TerminalPanel(props: React.ComponentProps<typeof TerminalRuntime>) {
+  // The workbench renders inactive tabs too. Defer xterm until the first visit,
+  // then keep the panel mounted so hiding it never closes a running session.
+  const [visited, setVisited] = useState(props.open);
+  useEffect(() => {
+    if (props.open) setVisited(true);
+  }, [props.open]);
+  if (!visited && !props.open) return null;
+  return <Suspense fallback={null}><TerminalRuntime {...props} /></Suspense>;
+}
 
 const FileCodeEditor = lazy(() => import("./FileCodeEditor"));
 
