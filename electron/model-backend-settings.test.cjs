@@ -656,3 +656,40 @@ test('Antigravity thinking effort is independently saved and reset when its mode
     await input('Antigravity model','another-model'); assert.equal(select.value,'');
   } finally { await cleanup(); }
 });
+
+test("switching providers can load a new catalog while the previous request is still pending", async () => {
+  const requests = new Map();
+  const cleanup = await mount(bridge({
+    listProviderModels: ({ provider }) => new Promise((resolve, reject) => requests.set(provider, { resolve, reject })),
+  }));
+  try {
+    await click("Show available models");
+    assert.ok(requests.has("deepseek"));
+    const openRouter = [...document.querySelectorAll(".provider-option")].find(node => node.querySelector("strong").textContent === "OpenRouter");
+    await React.act(async () => openRouter.click());
+    await click("Show available models");
+    assert.ok(requests.has("openrouter"), "old catalog must not block a different provider");
+    await React.act(async () => requests.get("openrouter").resolve({ models: ["router/new"] }));
+    await React.act(async () => requests.get("deepseek").resolve({ models: ["stale/model"] }));
+    assert.match(document.querySelector(".model-catalog").textContent, /router\/new/);
+    assert.doesNotMatch(document.querySelector(".model-catalog").textContent, /stale\/model/);
+  } finally { await cleanup(); }
+});
+
+test("an edited endpoint discards late catalog errors", async () => {
+  let rejectPrevious;
+  const cleanup = await mount(bridge({
+    listProviderModels: () => new Promise((_, reject) => { rejectPrevious = reject; }),
+  }));
+  try {
+    await click("Show available models");
+    const field = document.querySelector(".provider-config input");
+    await React.act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(field, "https://example.test/v1");
+      field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+    await React.act(async () => rejectPrevious(new Error("Previous endpoint failed")));
+    assert.doesNotMatch(document.querySelector(".model-catalog").textContent, /Previous endpoint failed/);
+    assert.equal(document.querySelector(".model-catalog-header button").disabled, false);
+  } finally { await cleanup(); }
+});

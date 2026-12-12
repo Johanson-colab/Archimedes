@@ -76,6 +76,7 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: "success" | "error" | "idle"; text: string }>({ kind: "idle", text: "" });
+  const catalogRequest = useRef(0);
   const [catalogModels, setCatalogModels] = useState<string[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState("");
@@ -99,12 +100,19 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
       setModel(config.model);
       setSavedConfig(config);
       setApiKey("");
-      setCatalogModels([]);
-      setCatalogError("");
       setModelMenuOpen(false);
       setModelSearch("");
     }).catch((error) => setFeedback({ kind: "error", text: String(error) })).finally(() => setLoading(false));
   }, [bridge, open, role]);
+
+  // A catalog belongs to one connection. A late response must never replace
+  // the current connection's models, error or refresh state.
+  useEffect(() => {
+    setCatalogModels([]);
+    setCatalogError("");
+    setCatalogLoading(false);
+    return () => { catalogRequest.current += 1; };
+  }, [bridge, open, role, provider, baseUrl, apiKey]);
 
   function chooseProvider(next: typeof providers[number]) {
     setProvider(next.id);
@@ -116,8 +124,6 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
       setBaseUrl(next.baseUrl);
       setModel(next.models[0] || "");
     }
-    setCatalogModels([]);
-    setCatalogError("");
     setModelMenuOpen(false);
     setModelSearch("");
     setFeedback({ kind: "idle", text: "" });
@@ -129,15 +135,16 @@ export default function ModelSettingsModal({ bridge, open, onClose, onSaved, emb
       if (!quiet) setCatalogError("Add this provider's API key, then refresh to load the live catalog.");
       return;
     }
+    const request = ++catalogRequest.current;
     setCatalogLoading(true);
     setCatalogError("");
     try {
       const result = await bridge.listProviderModels({ provider, baseUrl, apiKey }, role);
-      setCatalogModels(result.models);
+      if (request === catalogRequest.current) setCatalogModels(result.models);
     } catch (error) {
-      setCatalogError(String(error).replace(/^Error invoking remote method '[^']+': Error:\s*|^Error:\s*/, ""));
+      if (request === catalogRequest.current) setCatalogError(String(error).replace(/^Error invoking remote method '[^']+': Error:\s*|^Error:\s*/, ""));
     } finally {
-      setCatalogLoading(false);
+      if (request === catalogRequest.current) setCatalogLoading(false);
     }
   }
 
