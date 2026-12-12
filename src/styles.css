@@ -10397,6 +10397,9 @@ html[data-file-icons="opencode"] .workspace-tree-row.is-directory .tree-file-ico
   font: inherit;
   font-size: 12px;
 }
+.session-search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.session-search button { display: grid; width: 24px; height: 24px; place-items: center; color: inherit; background: transparent; border-radius: 5px; }
+.session-search button:hover { color: var(--menu-ink); background: var(--menu-selected-bg); }
 .session-search input::placeholder { color: var(--menu-muted); }
 .session-filters {
   display: flex;
@@ -10404,13 +10407,14 @@ html[data-file-icons="opencode"] .workspace-tree-row.is-directory .tree-file-ico
   padding: 0 12px 8px;
 }
 .session-filters button {
-  min-height: 24px;
+  flex: 1;
+  min-height: 28px;
   padding: 0 8px;
   color: var(--menu-muted);
   background: transparent;
   border: 1px solid transparent;
   border-radius: 5px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .session-filters button:hover { color: var(--menu-hover-ink); background: var(--menu-hover-bg); }
 .session-filters button.active {
@@ -10459,6 +10463,7 @@ html[data-file-icons="opencode"] .workspace-tree-row.is-directory .tree-file-ico
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.session-row-title > span { overflow: hidden; text-overflow: ellipsis; }
 .session-row-title > svg { flex: 0 0 auto; color: var(--menu-muted); }
 .session-row-meta {
   display: flex;
@@ -10468,6 +10473,7 @@ html[data-file-icons="opencode"] .workspace-tree-row.is-directory .tree-file-ico
   color: var(--menu-muted);
   font-size: 11px;
 }
+.session-row-meta strong { font-weight: 600; color: var(--menu-ink); }
 .session-row-actions {
   display: flex;
   flex: 0 0 auto;

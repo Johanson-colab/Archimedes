@@ -205,3 +205,18 @@ test("workspace and session strings are translated", () => {
     assert.match(i18n, new RegExp(`"${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`), `missing ${key}`);
   }
 });
+
+test("session search keeps ownership, pinned order and archived order across multiple terms", async t => {
+  const { createServer } = await import("vite");
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, watch: null }, logLevel: "silent" });
+  t.after(() => server.close());
+  const { sessionResults } = await server.ssrLoadModule("/src/SessionSwitcher.tsx");
+  const mine = { title: "Retrieval budget 4k", owner_id: "a" };
+  const shared = { title: "8k retrieval budget", pinned: 1, owner_id: "b" };
+  const rows = [mine, shared, { title: "Other budget", owner_id: "a" }];
+  const find = filter => sessionResults(rows, filter, "a", " BUDGET  retri ");
+  assert.deepEqual(find("all"), { pinned: [shared], rest: [mine] });
+  assert.deepEqual(find("mine"), { pinned: [], rest: [mine] });
+  assert.deepEqual(find("shared"), { pinned: [shared], rest: [] });
+  assert.deepEqual(find("archived"), { pinned: [], rest: [mine, shared] });
+});
