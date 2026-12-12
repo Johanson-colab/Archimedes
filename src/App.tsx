@@ -1455,7 +1455,7 @@ function App() {
   >(null);
   const [workspaceSuggestion, setWorkspaceSuggestion] = useState("");
   const [workspaceDialogError, setWorkspaceDialogError] = useState("");
-  const [sessionSwitcherSignal, setSessionSwitcherSignal] = useState(0);
+  const [sessionSwitcherSignal, setSessionSwitcherSignal] = useState<{ open: boolean } | null>(null);
   const [threadVisibility, setThreadVisibility] = useState<"project" | "private">("project");
   const [snapshotRangeThread, setSnapshotRangeThread] = useState<string | null>(null);
   const [shareSnapshot, setShareSnapshot] = useState<Awaited<ReturnType<ResearchDeskBridge["createResearchThreadSnapshot"]>> | null>(null);
@@ -2106,9 +2106,9 @@ function App() {
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setSessionSwitcherSignal({ open: event.shiftKey });
         if (event.shiftKey) {
           setPaletteOpen(false);
-          setSessionSwitcherSignal((value) => value + 1);
         } else {
           setPaletteOpen((open) => !open);
         }
