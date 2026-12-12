@@ -9,12 +9,21 @@ function normalizeRole(role) {
   return ROLES.has(role) ? role : "agent";
 }
 
+// Callers append `/chat/completions` or `/messages` directly, so a base URL
+// that keeps its trailing slash produces `//chat/completions` and a 404 from
+// strict gateways. Saved configs already pass through normalizeBaseUrl; the
+// environment fallback did not, which made Test connection succeed while the
+// agent request failed for the same configuration.
+function trimBaseUrl(value) {
+  return String(value || "").trim().replace(/\/+$/, "");
+}
+
 function environmentConfig() {
   const legacyPrefix = ["AX", "IOM_LLM_"].join("");
   const read = (name) => process.env[`ARCHIMEDES_LLM_${name}`] || process.env[`${legacyPrefix}${name}`] || "";
   return {
     provider: "custom",
-    baseUrl: read("BASE_URL") || "https://api.openai.com/v1",
+    baseUrl: trimBaseUrl(read("BASE_URL")) || "https://api.openai.com/v1",
     model: read("MODEL") || "gpt-4.1-mini",
     apiKey: read("API_KEY"),
   };
@@ -110,7 +119,9 @@ function getActiveModelConfig(role = "agent") {
   if (!saved) return { ...fallback, role: normalizedRole, inheritedFromAgent: false };
   return {
     provider: PROVIDERS.has(saved.provider) ? saved.provider : "custom",
-    baseUrl: saved.baseUrl || fallback.baseUrl,
+    // A hand-edited model-config.json can carry a trailing slash that never
+    // went through normalizeBaseUrl, so normalize on read as well as on save.
+    baseUrl: trimBaseUrl(saved.baseUrl) || fallback.baseUrl,
     model: saved.model || fallback.model,
     apiKey: saved.apiKey || fallback.apiKey,
     role: normalizedRole,

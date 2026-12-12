@@ -1,0 +1,4 @@
+$ node evidence-search.cjs   # origin/main
+Search news for "90%" -> 3 of 4 stories: a, b, c
+Search news for "_"   -> 4 of 4 stories: a, b, c, d
+Search news for "%"   -> 4 of 4 stories: a, b, c, d

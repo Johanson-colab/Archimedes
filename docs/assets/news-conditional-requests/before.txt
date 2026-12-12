@@ -1,0 +1,3 @@
+$ node scripts/evidence-news-conditional.cjs   # origin/main
+second refresh If-None-Match per source: (absent), (absent), (absent), (absent)
+third refresh 304 reuse -> updated items: 0

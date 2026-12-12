@@ -1,0 +1,3 @@
+$ node evidence.cjs   # origin/main
+with saved token -> Authorization: (absent)
+without token    -> Authorization: (absent)

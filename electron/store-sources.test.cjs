@@ -25,6 +25,30 @@ test("retains official conference provenance and presentation when saving and re
   }
 });
 
+test("listing a library returns the same personal state and citations as individual reads in constant queries", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-list-papers-"));
+  const idle = fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-list-idle-"));
+  try {
+    store.openWorkspace(root);
+    const library = store.createLibrary({ name: "Reading list" });
+    const add = title => store.addPaper(library.id, { title, authors: ["A. Author"], source: "test" });
+    const first = add("A retrieval baseline");
+    const second = add("A retrieval survey");
+    store.updatePaper(second.id, { starred: true, reading_status: "reading", notes: "Read appendix", tags: ["methods"] });
+    store.setPaperBibliography(second.id, { citekey: "Survey2026", entryType: "inproceedings" });
+    const expected = [store.getPaper(second.id), store.getPaper(first.id)];
+    const prepare = t.mock.method(require("node:sqlite").DatabaseSync.prototype, "prepare");
+    assert.deepEqual(store.listPapers(library.id, "baseline"), [expected[1]]);
+    const singleCount = prepare.mock.callCount();
+    prepare.mock.resetCalls();
+    assert.deepEqual(store.listPapers(library.id), expected);
+    assert.equal(prepare.mock.callCount(), singleCount);
+  } finally {
+    store.openWorkspace(idle);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("finds phrases across PDF whitespace, soft hyphens, and a line-ending hyphen", () => {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-reader-find-"));
   try {
@@ -282,6 +306,27 @@ test("permanently deletes an archived research chat and its turns", () => {
     assert.throws(() => store.getResearchThread(thread.id), /Research thread not found/);
   } finally {
     store.openWorkspace(fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-thread-delete-close-")));
+    fs.rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
+test("library paper search treats % and _ as literal characters", () => {
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-library-search-"));
+  try {
+    store.openWorkspace(workspace);
+    const library = store.createLibrary({ name: "Search shelf" });
+    store.addPaper(library.id, { canonical_key: "k1", title: "GPT-5 reaches 90% on MMLU", authors: ["A"], abstract: "benchmarks", venue: "X" });
+    store.addPaper(library.id, { canonical_key: "k2", title: "A new 90B parameter model", authors: ["B"], abstract: "models", venue: "Y" });
+    store.addPaper(library.id, { canonical_key: "k3", title: "Rust 1.90 released", authors: ["C"], abstract: "compiler", venue: "Z" });
+    store.addPaper(library.id, { canonical_key: "k4", title: "Unrelated story", authors: ["D"], abstract: "nothing", venue: "W" });
+    const titles = (query) => store.listPapers(library.id, query).map((paper) => paper.title).sort();
+    assert.deepEqual(titles("90%"), ["GPT-5 reaches 90% on MMLU"]);
+    assert.deepEqual(titles("90"), ["A new 90B parameter model", "GPT-5 reaches 90% on MMLU", "Rust 1.90 released"]);
+    assert.deepEqual(titles("_"), []);
+    assert.deepEqual(titles("%"), ["GPT-5 reaches 90% on MMLU"]);
+    assert.deepEqual(titles("50\\%"), []);
+  } finally {
+    store.openWorkspace(fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-library-search-close-")));
     fs.rmSync(workspace, { recursive: true, force: true });
   }
 });

@@ -1,0 +1,4 @@
+$ node evidence-search.cjs   # branch head
+Search news for "90%" -> 1 of 4 stories: a
+Search news for "_"   -> 0 of 4 stories: (none)
+Search news for "%"   -> 1 of 4 stories: a

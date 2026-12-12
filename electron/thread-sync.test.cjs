@@ -117,3 +117,34 @@ test("thread sync requires a shared project", async () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("local and sync histories keep turn order and exclude events linked to another thread's turn", () => {
+  const { root, project } = workspace();
+  try {
+    const created_at = "2026-01-01T00:00:00.000Z";
+    store.applyCloudThread(project.id, {
+      thread: { id: "other" },
+      turns: [{ id: "other-turn", created_at }],
+    });
+    store.applyCloudThread(project.id, {
+      thread: { id: "target" },
+      turns: [{ id: "z", created_at, assistant_message: "Answer" }, { id: "a", created_at }],
+      events: [
+        { id: "third", turn_id: "a", sequence: 1 },
+        { id: "second", turn_id: "z", sequence: 2, type: "source_evidence", payload: { kind: "read", url: "https://example.org/paper" } },
+        { id: "first", turn_id: "z", sequence: 1 },
+        { id: "mismatch", turn_id: "other-turn", sequence: 1 },
+      ],
+    });
+
+    const detail = store.getResearchThread("target");
+    for (const events of [detail.events, store.listResearchThreadEvents("target")]) {
+      assert.deepEqual(events.map(event => [event.id, event.ordinal]), [["first", 1], ["second", 2], ["third", 3]]);
+    }
+    assert.deepEqual(detail.messages[1].sources.map(source => source.url), ["https://example.org/paper"]);
+    assert.deepEqual(store.listResearchThreadEvents("other"), []);
+  } finally {
+    store.closeAllWorkspaces();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

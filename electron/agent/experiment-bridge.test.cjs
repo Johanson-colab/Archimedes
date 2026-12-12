@@ -182,3 +182,20 @@ test("the bundled Electron runtime can invoke the live CLI in Node mode", async 
     assert.equal(JSON.parse(result.stdout).method, "create_experiment");
   } finally { bridge?.close(); fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test("the CLI waits for a partially written reply without resubmitting work", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-partial-"));
+  let calls = 0;
+  const bridge = await createExperimentBridge({ workspace: root, invoke: async () => ({ calls: ++calls }) });
+  t.after(() => { bridge.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const write = fs.writeFileSync;
+  t.mock.method(fs, "writeFileSync", (file, data, options) => {
+    if (!String(file).endsWith(".response")) return write(file, data, options);
+    write(file, "{", options);
+    // Keep the file incomplete for longer than one CLI polling interval.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    write(file, data.slice(1), { flag: "a" });
+  });
+  assert.deepEqual(await invoke(bridge, "read_experiment_log", {}), { calls: 1 });
+  assert.equal(calls, 1);
+});

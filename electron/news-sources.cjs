@@ -194,6 +194,16 @@ function firstMatch(block, pattern) {
   return match ? match[1] : "";
 }
 
+/**
+ * RSS `<link>` is plain text, but generators such as Solidot wrap it in CDATA.
+ * A `[^<]+` pattern cannot see through the wrapper, so `parseRssFeed` found no
+ * link and dropped the item, silently emptying the whole feed.
+ */
+function rssItemLink(block) {
+  const match = /<link>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([^<]+?))\s*<\/link>/i.exec(block);
+  return match ? (match[1] ?? match[2]) : "";
+}
+
 function attribute(tag, name) {
   const match = tag.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(["'])([\\s\\S]*?)\\1`, "i"));
   return match ? match[2] : "";
@@ -263,7 +273,7 @@ function parseRssFeed(xml, { feedLabel = "" } = {}) {
       const title = stripHtml(firstMatch(block, /<title[^>]*>([\s\S]*?)<\/title>/i));
       const link = isAtom
         ? atomEntryLink(block)
-        : firstMatch(block, /<link>\s*([^<]+?)\s*<\/link>/i);
+        : rssItemLink(block);
       if (!title || !link) return null;
       const encoded = firstMatch(block, /<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/i);
       const atomSummary = isAtom ? block.match(/<summary([^>]*)>([\s\S]*?)<\/summary>/i) : null;
@@ -433,7 +443,11 @@ async function fetchGitHub({ fetchImpl = fetch, state = {}, days = 7, minStars =
   const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
   const query = `created:>${since} stars:>${minStars}`;
   const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&sort=stars&order=desc&per_page=25`;
-  const result = await fetchJson(fetchImpl, url, { headers: { Accept: "application/vnd.github+json" } }, state);
+  // Search is rate limited to 10 requests per minute unauthenticated, so the
+  // saved token has to reach the request for the setting to mean anything.
+  const headers = { Accept: "application/vnd.github+json" };
+  if (String(token || "").trim()) headers.Authorization = `Bearer ${String(token).trim()}`;
+  const result = await fetchJson(fetchImpl, url, { headers }, state);
   return result.notModified ? result : { ...result, items: parseGitHub(result.json) };
 }
 

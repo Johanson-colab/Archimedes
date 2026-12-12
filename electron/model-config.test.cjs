@@ -77,6 +77,37 @@ test("keeps the Agent and Proactive models separate and supports inheritance", (
   }
 });
 
+test("normalizes a trailing slash in the environment base URL so agent requests match Test connection", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-model-env-"));
+  const original = process.env.ARCHIMEDES_LLM_BASE_URL;
+  process.env.ARCHIMEDES_LLM_BASE_URL = "https://api.openai.com/v1/";
+  try {
+    initializeModelConfig(directory);
+    // agent.cjs appends `/chat/completions` to this value verbatim.
+    assert.equal(getActiveModelConfig("agent").baseUrl, "https://api.openai.com/v1");
+    assert.equal(`${getActiveModelConfig("agent").baseUrl}/chat/completions`, "https://api.openai.com/v1/chat/completions");
+    assert.equal(getPublicModelConfig("agent").baseUrl, "https://api.openai.com/v1");
+  } finally {
+    if (original === undefined) delete process.env.ARCHIMEDES_LLM_BASE_URL;
+    else process.env.ARCHIMEDES_LLM_BASE_URL = original;
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("normalizes a hand-edited saved base URL on read", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "archimedes-model-handedit-"));
+  try {
+    initializeModelConfig(directory);
+    fs.writeFileSync(path.join(directory, "model-config.json"), JSON.stringify({
+      agent: { provider: "custom", baseUrl: "https://gateway.example/v1//", model: "hy4-flash-free", apiKey: "saved-key" },
+    }));
+    assert.equal(getActiveModelConfig("agent").baseUrl, "https://gateway.example/v1");
+    assert.equal(getActiveModelConfig("proactive").baseUrl, "https://gateway.example/v1");
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("Anthropic model listing and connection test use native API paths", async () => {
   const originalFetch = global.fetch;
   const calls = [];

@@ -163,6 +163,41 @@ test("checking Codex does not activate it; explicit activation and API reset per
   } finally { await cleanup(); }
 });
 
+test("model navigation keeps a single visible keyboard target and leaves composition to the IME", async () => {
+  const cleanup = await mount(bridge({ listProviderModels: async () => ({ models: ["lab/small", "lab-small"] }) }));
+  try {
+    await click("Show available models");
+    const field = document.querySelector(".model-combobox input");
+    const press = async (key, options = {}) => {
+      const event = new dom.window.KeyboardEvent("keydown", { bubbles: true, cancelable: true, key, ...options });
+      await React.act(async () => { field.dispatchEvent(event); });
+      return event;
+    };
+    const selected = () => document.getElementById(field.getAttribute("aria-activedescendant"));
+    const options = [...document.querySelectorAll(".model-option")];
+    assert.equal(new Set(options.map(node => node.id)).size, options.length);
+    assert.equal(selected().textContent, field.value);
+    for (const key of ["ArrowDown", "Enter", "Escape"]) {
+      const event = await press(key, { isComposing: true });
+      assert.equal(event.defaultPrevented, false);
+      assert.equal(field.getAttribute("aria-expanded"), "true");
+      assert.equal(selected().textContent, field.value);
+    }
+    assert.equal((await press("Enter", { keyCode: 229 })).defaultPrevented, false);
+    const index = options.indexOf(selected());
+    const next = options[(index + 1) % options.length];
+    let scrolled = false;
+    next.scrollIntoView = () => { scrolled = true; };
+    await press("ArrowDown");
+    assert.equal(selected(), next);
+    assert.ok(scrolled);
+    assert.equal(document.querySelectorAll(".model-option.active").length, 1);
+    await press("Enter");
+    assert.equal(field.value, next.textContent);
+    assert.equal(field.getAttribute("aria-expanded"), "false");
+  } finally { await cleanup(); }
+});
+
 test("keyboard switching to Harnesses closes the API model picker portal", async () => {
   const cleanup = await mount(bridge());
   try {
@@ -654,5 +689,42 @@ test('Antigravity thinking effort is independently saved and reset when its mode
     await click('Check Antigravity'); assert.equal(calls.checkedBackends.at(-1).effort,'xhigh');
     await click('Use Antigravity'); assert.equal(calls.savedBackends.at(-1).effort,'xhigh');
     await input('Antigravity model','another-model'); assert.equal(select.value,'');
+  } finally { await cleanup(); }
+});
+
+test("switching providers can load a new catalog while the previous request is still pending", async () => {
+  const requests = new Map();
+  const cleanup = await mount(bridge({
+    listProviderModels: ({ provider }) => new Promise((resolve, reject) => requests.set(provider, { resolve, reject })),
+  }));
+  try {
+    await click("Show available models");
+    assert.ok(requests.has("deepseek"));
+    const openRouter = [...document.querySelectorAll(".provider-option")].find(node => node.querySelector("strong").textContent === "OpenRouter");
+    await React.act(async () => openRouter.click());
+    await click("Show available models");
+    assert.ok(requests.has("openrouter"), "old catalog must not block a different provider");
+    await React.act(async () => requests.get("openrouter").resolve({ models: ["router/new"] }));
+    await React.act(async () => requests.get("deepseek").resolve({ models: ["stale/model"] }));
+    assert.match(document.querySelector(".model-catalog").textContent, /router\/new/);
+    assert.doesNotMatch(document.querySelector(".model-catalog").textContent, /stale\/model/);
+  } finally { await cleanup(); }
+});
+
+test("an edited endpoint discards late catalog errors", async () => {
+  let rejectPrevious;
+  const cleanup = await mount(bridge({
+    listProviderModels: () => new Promise((_, reject) => { rejectPrevious = reject; }),
+  }));
+  try {
+    await click("Show available models");
+    const field = document.querySelector(".provider-config input");
+    await React.act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(field, "https://example.test/v1");
+      field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+    await React.act(async () => rejectPrevious(new Error("Previous endpoint failed")));
+    assert.doesNotMatch(document.querySelector(".model-catalog").textContent, /Previous endpoint failed/);
+    assert.equal(document.querySelector(".model-catalog-header button").disabled, false);
   } finally { await cleanup(); }
 });

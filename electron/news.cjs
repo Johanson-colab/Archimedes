@@ -182,13 +182,23 @@ function muted(item, muteList) {
 
 function titleTokens(title) {
   const stopwords = new Set(["the", "and", "for", "with", "from", "this", "that", "into", "your", "you", "are", "was", "were", "has", "have", "how", "why", "what", "when", "who", "will", "can", "not", "but", "its", "our", "their", "they", "them", "about", "after", "before", "more", "most", "than", "then", "there", "here", "just", "now", "new", "via", "per", "out", "off", "all", "any", "one", "two"]);
-  return new Set(
-    String(title || "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, " ")
-      .split(" ")
-      .filter((token) => token.length > 2 && !stopwords.has(token)),
-  );
+  const words = String(title || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .split(" ")
+    .filter((token) => token.length > 2 && !stopwords.has(token));
+  const tokens = new Set(words);
+  // Scripts without word boundaries would otherwise leave only the shared
+  // product name as a token, so two unrelated stories scored a perfect
+  // Jaccard and merged into one cluster. Character bigrams keep them apart
+  // while still matching a reworded headline.
+  for (const word of words) {
+    for (const run of word.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu) || []) {
+      if (run.length === 1) tokens.add(run);
+      for (let index = 0; index + 1 < run.length; index += 1) tokens.add(run.slice(index, index + 2));
+    }
+  }
+  return tokens;
 }
 
 function jaccard(left, right) {
@@ -296,10 +306,14 @@ async function refreshFeeds({ force, fetchImpl, cluster = true }) {
   if (refreshPromise) return refreshPromise;
   const current = settingsOrDefaults();
   const jobs = [];
-  if (current.sources.hn) jobs.push(() => runSource("hn", () => sources.fetchHackerNews({ fetchImpl })));
-  if (current.sources.github) jobs.push(() => runSource("github", () => sources.fetchGitHub({ fetchImpl, token: current.github.token })));
-  if (current.sources.arxiv) jobs.push(() => runSource("arxiv", () => sources.fetchArxiv({ fetchImpl })));
-  if (current.sources.lobsters) jobs.push(() => runSource("lobsters", () => sources.fetchLobsters({ fetchImpl })));
+  // The adapters take camelCase validators; the store row keeps snake_case
+  // columns. Without this mapping every non-RSS source re-downloaded its full
+  // payload on each cadence tick and never reached the 304 path below.
+  const conditionalState = (state) => ({ etag: state.etag, lastModified: state.last_modified });
+  if (current.sources.hn) jobs.push(() => runSource("hn", (state) => sources.fetchHackerNews({ fetchImpl, state: conditionalState(state) })));
+  if (current.sources.github) jobs.push(() => runSource("github", (state) => sources.fetchGitHub({ fetchImpl, token: current.github.token, state: conditionalState(state) })));
+  if (current.sources.arxiv) jobs.push(() => runSource("arxiv", (state) => sources.fetchArxiv({ fetchImpl, state: conditionalState(state) })));
+  if (current.sources.lobsters) jobs.push(() => runSource("lobsters", (state) => sources.fetchLobsters({ fetchImpl, state: conditionalState(state) })));
   if (current.sources.reddit) {
     jobs.push(() => runSource("reddit", () => sources.fetchReddit({
       fetchImpl,
@@ -313,14 +327,14 @@ async function refreshFeeds({ force, fetchImpl, cluster = true }) {
     })));
   }
   if (current.sources.x) {
-    jobs.push(() => runSource("x", () => sources.fetchX({ fetchImpl, bearerToken: current.x.bearerToken, query: current.x.query })));
+    jobs.push(() => runSource("x", (state) => sources.fetchX({ fetchImpl, bearerToken: current.x.bearerToken, query: current.x.query, state: conditionalState(state) })));
   }
   if (current.sources.rss) {
     for (const feed of current.rssFeeds) {
       jobs.push(() => runSource(rssSourceId(feed), (state) => sources.fetchRss({
         fetchImpl,
         feed,
-        state: { etag: state.etag, lastModified: state.last_modified },
+        state: conditionalState(state),
       })));
     }
   }
@@ -364,6 +378,10 @@ function latestSuccess(entries) {
   return entries.reduce((latest, entry) => (entry.lastSuccessAt > latest ? entry.lastSuccessAt : latest), "");
 }
 
+function resolveSinceHours(filters, current) {
+  return Number(filters.sinceHours) || current.sinceHours;
+}
+
 function sourceList(current) {
   const counts = new Map(newsStore.sourceSummary(current.sinceHours).map((entry) => [entry.source, entry]));
   return SOURCE_IDS.filter((id) => current.sources[id]).map((id) => {
@@ -385,10 +403,13 @@ function sourceList(current) {
 
 function list(filters = {}) {
   const current = settingsOrDefaults();
-  const sinceHours = Number(filters.sinceHours) || current.sinceHours;
   const listedSources = sourceList(current);
+  const items = newsStore.listItems({ ...filters, sinceHours: resolveSinceHours(filters, current) });
   return {
-    items: newsStore.listItems({ ...filters, sinceHours }),
+    // Stored cluster ids survive a refresh, and computeClusters only runs while
+    // the setting is on, so the feed would keep showing cross-source badges
+    // after the user turns clustering off.
+    items: current.clustering ? items : items.map((item) => ({ ...item, clusterId: "" })),
     sources: listedSources,
     updatedAt: latestSuccess(listedSources),
     settings: publicSettings(),
@@ -405,8 +426,15 @@ function setSaved(id, saved) {
   return { ok: true };
 }
 
-function markAllRead(source) {
-  newsStore.markAllRead(source);
+/**
+ * "Mark all read" acts on what the feed currently shows, so it takes the same
+ * filters list() does. A bare source string is still accepted for callers that
+ * only scope by source.
+ */
+function markAllRead(filters = {}) {
+  const current = settingsOrDefaults();
+  const scoped = typeof filters === "string" ? { source: filters } : filters || {};
+  newsStore.markAllRead({ ...scoped, sinceHours: resolveSinceHours(scoped, current) });
   return { ok: true };
 }
 

@@ -23,6 +23,7 @@ else {
     try { fs.writeFileSync(temp, JSON.stringify({ secret: connection.secret, method, arguments: args, pid: process.pid }), { mode: 0o600, flag: "wx" }); fs.renameSync(temp, requestPath); }
     catch (error) { try { fs.unlinkSync(temp); } catch {} throw error; }
     heartbeat = setInterval(() => { try { if (!fs.existsSync(connectionFile)) throw new Error("Bridge closed"); const now = new Date(); fs.utimesSync(requestPath, now, now); } catch { cleanup(); fail("Experiment bridge is no longer available."); } }, 1000);
+    let incompleteReads = 0;
     poll = setInterval(() => {
       if (!fs.existsSync(responsePath)) return;
       try {
@@ -31,7 +32,13 @@ else {
         const response = JSON.parse(fs.readFileSync(responsePath, "utf8"));
         cleanup();
         if (response.error) fail(response.error); else process.stdout.write(`${JSON.stringify(response.result)}\n`);
-      } catch (error) { cleanup(); fail(error.message); }
+      } catch (error) {
+        // The exclusive response file can become visible before its JSON is complete.
+        // Poll the same reply briefly. Never replay a request with side effects.
+        if (error instanceof SyntaxError && incompleteReads++ < 5) return;
+        cleanup();
+        fail(error.message);
+      }
     }, 100);
     timer = setTimeout(() => { cleanup(); fail("Experiment request timed out."); }, 180000);
     for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, () => { cleanup(); process.exitCode = 1; });

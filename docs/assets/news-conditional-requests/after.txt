@@ -1,0 +1,3 @@
+$ node scripts/evidence-news-conditional.cjs   # branch head
+second refresh If-None-Match per source: "arxiv-v1", "gh-v1", "hn-v1", "lobsters-v1"
+third refresh 304 reuse -> updated items: 0

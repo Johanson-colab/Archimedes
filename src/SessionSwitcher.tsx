@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   Trash,
+  X,
 } from "lucide-react";
 import { MenuDivider, MenuItem, MenuSurface } from "./Menu";
 import { useUISettings } from "./i18n";
@@ -39,7 +40,7 @@ type SessionSwitcherProps = {
   onCreateWorkspace: (kind: ProjectWorkspaceKind) => void;
   onRenameWorkspace: (workspace: ProjectWorkspace) => void;
   onDeleteWorkspace: (workspace: ProjectWorkspace) => void;
-  openSignal: number;
+  openSignal: { open: boolean } | null;
 };
 
 const FILTERS: SessionFilter[] = ["all", "mine", "shared", "archived"];
@@ -56,11 +57,25 @@ function isPinned(session: ResearchThread) {
   return Boolean(Number(session.pinned ?? 0));
 }
 
-function relativeTime(value: string | null | undefined, language: "en" | "zh") {
+export function sessionResults(sessions: ResearchThread[], filter: SessionFilter, currentUserId: string, query: string) {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const pinned: ResearchThread[] = [];
+  const rest: ResearchThread[] = [];
+  for (const session of sessions) {
+    if (filter === "mine" && session.owner_id !== currentUserId) continue;
+    if (filter === "shared" && session.owner_id === currentUserId) continue;
+    const title = session.title.toLowerCase();
+    if (!terms.every(term => title.includes(term))) continue;
+    if (filter !== "archived" && isPinned(session)) pinned.push(session);
+    else rest.push(session);
+  }
+  return { pinned, rest };
+}
+
+function relativeTime(value: string | null | undefined, formatter: Intl.RelativeTimeFormat) {
   if (!value) return "";
   const elapsed = Date.now() - new Date(value).getTime();
   if (!Number.isFinite(elapsed)) return "";
-  const formatter = new Intl.RelativeTimeFormat(language === "zh" ? "zh-CN" : "en", { numeric: "auto" });
   const minutes = Math.round(elapsed / 60_000);
   if (Math.abs(minutes) < 60) return formatter.format(-minutes, "minute");
   const hours = Math.round(minutes / 60);
@@ -120,6 +135,8 @@ export default function SessionSwitcher({
   openSignal,
 }: SessionSwitcherProps) {
   const { t, language } = useUISettings();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const formatter = useMemo(() => new Intl.RelativeTimeFormat(language === "zh" ? "zh-CN" : "en", { numeric: "auto" }), [language]);
   const sessionButtonRef = useRef<HTMLButtonElement | null>(null);
   const workspaceButtonRef = useRef<HTMLButtonElement | null>(null);
   const [sessionOpen, setSessionOpen] = useState(false);
@@ -130,9 +147,9 @@ export default function SessionSwitcher({
   const activeSession = sessions.find((session) => session.id === activeSessionId) ?? null;
 
   useEffect(() => {
-    if (openSignal > 0) {
+    if (openSignal) {
       setWorkspaceOpen(false);
-      setSessionOpen(true);
+      setSessionOpen(openSignal.open);
     }
   }, [openSignal]);
 
@@ -143,18 +160,10 @@ export default function SessionSwitcher({
     }
   }, [sessionOpen]);
 
-  const filtered = useMemo(() => {
-    const source = filter === "archived"
-      ? archivedSessions
-      : sessions.filter((session) => filter === "all"
-        || (filter === "mine" ? session.owner_id === currentUserId : session.owner_id !== currentUserId));
-    const normalized = query.trim().toLowerCase();
-    if (!normalized) return source;
-    return source.filter((session) => session.title.toLowerCase().includes(normalized));
-  }, [archivedSessions, currentUserId, filter, query, sessions]);
-
-  const pinned = filter === "archived" ? [] : filtered.filter(isPinned);
-  const rest = filtered.filter((session) => !pinned.includes(session));
+  const { pinned, rest } = useMemo(() => sessionResults(
+    filter === "archived" ? archivedSessions : sessions, filter, currentUserId, query,
+  ), [archivedSessions, currentUserId, filter, query, sessions]);
+  const resultCount = pinned.length + rest.length;
   const activeStatus = activeSession ? sessionStatus(activeSession, runningThreadId) : "idle";
   const canWorktree = project?.git_state === "ready";
   const gitState = gitStateLabel(project, workspace, t);
@@ -190,10 +199,11 @@ export default function SessionSwitcher({
         <span className="session-row-copy">
           <span className="session-row-title">
             {session.visibility === "private" && <Lock size={11} aria-hidden="true" />}
-            {session.title}
+            <span>{session.title}</span>
           </span>
           <span className="session-row-meta">
-            <span>{relativeTime(session.last_turn_at || session.updated_at, language)}</span>
+            {status !== "idle" && <strong className={status}>{statusLabel(status, t)}</strong>}
+            <span>{relativeTime(session.last_turn_at || session.updated_at, formatter)}</span>
             {session.owner_id === currentUserId && <span>{t("Mine")}</span>}
           </span>
         </span>
@@ -319,23 +329,38 @@ export default function SessionSwitcher({
     >
       <div className="session-menu-heading">
         <div><strong>{t("Sessions")}</strong><span title={workspace?.root}>{workspaceName(workspace, t)}</span></div>
-        <small>{filtered.length}</small>
+        <small aria-live="polite">{resultCount}</small>
       </div>
-      <label className="session-search">
+      <div className="session-search">
         <Search size={14} aria-hidden="true" />
         <input
+          ref={searchRef}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("Search sessions")}
           aria-label={t("Search sessions")}
           onKeyDown={(event) => {
-            if (event.key === "ArrowDown") {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) {
+              event.stopPropagation();
+              return;
+            }
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            if (event.key === "Enter" && query.trim() && resultCount === 1) {
               event.preventDefault();
-              (event.currentTarget.closest(".menu-surface")?.querySelector<HTMLElement>(".session-row-open"))?.focus();
+              chooseSession(pinned[0] ?? rest[0]);
+            }
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              const rows = event.currentTarget.closest(".menu-surface")?.querySelectorAll<HTMLElement>(".session-row-open");
+              if (rows?.length) rows[event.key === "ArrowDown" ? 0 : rows.length - 1].focus();
             }
           }}
         />
-      </label>
+        {query && <button type="button" aria-label={t("Clear session search")} onClick={() => {
+          setQuery("");
+          searchRef.current?.focus();
+        }}><X size={14} /></button>}
+      </div>
       <div className="session-filters" role="group" aria-label={t("Session filters")}>
         {FILTERS.map((id) => <button
           key={id}
@@ -349,13 +374,13 @@ export default function SessionSwitcher({
         {pinned.map(renderSessionRow)}
         {pinned.length > 0 && rest.length > 0 && <div className="session-list-label">{t("Recent")}</div>}
         {rest.map(renderSessionRow)}
-        {!filtered.length && <div className="session-empty">
-          <strong>{filter === "archived" ? t("No archived sessions") : query ? t("No sessions match") : t("No sessions here yet")}</strong>
+        {!resultCount && <div className="session-empty">
+          <strong>{query.trim() ? t("No sessions match") : filter === "archived" ? t("No archived sessions") : t("No sessions here yet")}</strong>
           <span>{t("Sessions stay inside their workspace, so switching does not move files.")}</span>
         </div>}
       </div>
       <div className="session-switcher-foot">
-        <span>{t("Alt+↑/↓ switches sessions")}</span>
+        <span>{query.trim() && resultCount === 1 ? t("Enter opens this session") : t("Alt+↑/↓ switches sessions")}</span>
         <button className="session-new-link" onClick={() => { setSessionOpen(false); onNewSession(); }}><Plus size={13} />{t("New session")}</button>
       </div>
     </MenuSurface>

@@ -9,6 +9,7 @@ const fixture = require("./test-support/bibliography-fixture.cjs");
 let dom, React, createRoot, scope;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 let language = "en";
+const pendingTitleKeys = new Set();
 const t = (key, values) => {
   const template = language === "zh" ? scope.library[key] ?? key : key;
   return values ? template.replace(/\{(\w+)\}/g, (placeholder, name) => values[name] ?? placeholder) : template;
@@ -44,7 +45,20 @@ before(async () => {
   await load("Tabs.tsx", ["Tabs", "Tab", "FilterGroup", "FilterButton"]);
   scope.conferenceCatalog = require("../shared/conferences.json");
   scope.ReactMarkdown = ({ children }) => React.createElement("span", null, children); scope.remarkMath = () => {}; scope.rehypeKatex = () => {};
+  // A title-only record may need a Web Crypto digest. Track the real work
+  // started by the dialog. A timer tick can finish before the digest.
+  const titleKey = scope.bibliographyTitleKey;
+  scope.bibliographyTitleKey = paper => {
+    const key = titleKey(paper);
+    if (key instanceof Promise) {
+      pendingTitleKeys.add(key);
+      const settled = () => pendingTitleKeys.delete(key);
+      key.then(settled, settled);
+    }
+    return key;
+  };
   await load("BibliographyDialog.tsx", ["BibliographyDialog"]);
+  scope.bibliographyTitleKey = titleKey;
   scope.seedData = require("../shared/library-seeds.json");
   await load("library-preview.ts", ["previewLibraryBridge"]);
 });
@@ -65,7 +79,9 @@ async function input(node, value) {
   const prototype = node.tagName === "TEXTAREA" ? dom.window.HTMLTextAreaElement.prototype : dom.window.HTMLInputElement.prototype;
   await React.act(async () => {
     Object.getOwnPropertyDescriptor(prototype, "value").set.call(node, value);
-    node.dispatchEvent(new dom.window.Event("input", { bubbles: true })); await tick();
+    node.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    await Promise.all(pendingTitleKeys);
+    await tick();
   });
 }
 function database(name) {
