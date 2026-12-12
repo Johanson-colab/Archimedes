@@ -2126,7 +2126,12 @@ function App() {
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setPaletteOpen((open) => !open);
+        if (event.shiftKey) {
+          setPaletteOpen(false);
+          setSessionSwitcherSignal((value) => value + 1);
+        } else {
+          setPaletteOpen((open) => !open);
+        }
       }
     };
     window.addEventListener("keydown", handleWorkbenchShortcut);
@@ -2903,11 +2908,6 @@ function App() {
     }
     function handleSessionShortcut(event: KeyboardEvent) {
       const modifier = event.metaKey || event.ctrlKey;
-      if (modifier && event.shiftKey && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setSessionSwitcherSignal((value) => value + 1);
-        return;
-      }
       if (isTypingTarget(event.target)) return;
       const bracket = modifier && event.shiftKey && (event.code === "BracketLeft" || event.code === "BracketRight");
       const altArrow = event.altKey && !modifier && (event.key === "ArrowUp" || event.key === "ArrowDown");
