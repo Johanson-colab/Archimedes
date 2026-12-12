@@ -82,3 +82,31 @@ test("thread summaries expose pending approvals for the review filter", () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("the session limit applies after scoping and counts turns independently of approvals", () => {
+  const { root, primary } = makeRoots();
+  try {
+    store.openWorkspace(primary);
+    const project = store.createResearchProject({ name: "Earlier sessions" });
+    const create = (projectId) => store.createResearchThread({ projectId, prompt: "Draft", mode: "research" });
+    const empty = create(project.id);
+    const thread = create(project.id);
+    const task = store.startTask({ prompt: "Draft" });
+    store.startResearchTurn({ threadId: thread.id, taskId: task.id, prompt: "Draft", mode: "research" });
+    for (const name of ["a", "b"]) store.createAction({ taskId: task.id, kind: "write", payload: { path: name } });
+    const other = store.createResearchProject({ name: "Later sessions" });
+    for (let i = 0; i < 121; i++) create(other.id);
+
+    assert.equal(store.listResearchThreads().length, 120);
+    const rows = store.listResearchThreads({ projectId: project.id, workspaceId: thread.workspace_id });
+    assert.equal(rows.length, 2);
+    assert.equal(rows.find(row => row.id === empty.id).last_turn_at, empty.created_at);
+    const summary = rows.find(row => row.id === thread.id);
+    assert.equal(summary.turn_count, 1);
+    assert.equal(summary.pending_actions, 2);
+    assert.equal(summary.last_turn_at, store.getResearchThread(thread.id).last_turn_at);
+  } finally {
+    closeStore();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
